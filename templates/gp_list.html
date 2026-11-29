@@ -35,7 +35,7 @@ h1 { color: #1a237e; margin-bottom: 15px; display: flex; justify-content: space-
 .table-wrapper { overflow-x: auto; border-radius: 8px; border: 1px solid #e0e0e0; }
 table { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
 th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-th { background: #1a237e; color: white; position: sticky; top: 0; z-index: 10; font-weight: 500; height: 50px; vertical-align: middle; }
+th { background: #1a237e; color: white; position: sticky; top: 0; z-index: 10; font-weight: 500; height: 50px; vertical-align: middle; position: relative; }
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { background: #283593; }
 th .sort-icon { font-size: 10px; margin-left: 2px; opacity: 0.7; }
@@ -94,7 +94,31 @@ tr.row-green { background-color: #a5d6a7 !important; }
 .ul-select { width: 100%; padding: 4px; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; font-weight: normal; background: white; }
 .ul-select.changed { font-weight: bold; color: #d84315; border-color: #d84315; }
 
-.top-actions { display: flex; gap: 10px; align-items: center; }
+.top-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* === РЕСАЙЗ КОЛОНОК === */
+.th-resizer {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    user-select: none;
+    z-index: 20;
+}
+.th-resizer:hover,
+.th-resizer.dragging {
+    background: rgba(255, 255, 255, 0.35);
+}
+body.col-resizing {
+    cursor: col-resize !important;
+    user-select: none !important;
+}
+body.col-resizing * {
+    cursor: col-resize !important;
+    user-select: none !important;
+}
 </style>
 </head>
 <body>
@@ -134,6 +158,10 @@ tr.row-green { background-color: #a5d6a7 !important; }
                 💾 Записать выбор
             </button>
             {% endif %}
+
+            <button type="button" class="btn btn-secondary" style="font-size: 12px;" onclick="resetColumnWidths()" title="Вернуть ширину столбцов по умолчанию">
+                ↔ Сбросить ширину
+            </button>
 
             <a href="/" class="btn btn-primary" style="font-size: 12px;">🏠 На главную</a>
         </div>
@@ -190,7 +218,7 @@ tr.row-green { background-color: #a5d6a7 !important; }
     {% endif %}
 
     <div class="table-wrapper">
-        <table>
+        <table id="gpTable">
             <thead>
                 {% if current_filter == 'shipped' %}
                 <tr>
@@ -420,6 +448,139 @@ tr.row-green { background-color: #a5d6a7 !important; }
 </div>
 
 <script>
+// =========================================================================
+// РЕСАЙЗ КОЛОНОК МЫШКОЙ
+// Ширины хранятся в localStorage под ключом, зависящим от экрана.
+// =========================================================================
+(function() {
+    const SCREEN_KEY = (
+        {% if session.user_rights == 'Контрольный мастер' %}'qc'
+        {% elif session.user_rights == 'Уполномоченное лицо' %}'ul'
+        {% elif current_filter == 'shipped' %}'shipped'
+        {% else %}'warehouse'
+        {% endif %}
+    );
+    const STORAGE_KEY = 'gpColWidths::' + SCREEN_KEY;
+    const table = document.getElementById('gpTable');
+    if (!table) return;
+
+    function getHeaders() {
+        return Array.from(table.querySelectorAll('thead th'));
+    }
+
+    function applyWidths(widths) {
+        const ths = getHeaders();
+        ths.forEach((th, idx) => {
+            const w = widths[idx];
+            if (typeof w === 'number' && w > 10) {
+                th.style.width = w + 'px';
+                th.style.minWidth = w + 'px';
+            }
+        });
+    }
+
+    function saveWidths() {
+        const ths = getHeaders();
+        const widths = ths.map(th => Math.round(th.getBoundingClientRect().width));
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(widths)); } catch(e) {}
+    }
+
+    function loadWidths() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            const arr = JSON.parse(raw);
+            return Array.isArray(arr) ? arr : null;
+        } catch(e) { return null; }
+    }
+
+    function ensureResizers() {
+        getHeaders().forEach(th => {
+            if (th.querySelector('.th-resizer')) return;
+            const r = document.createElement('div');
+            r.className = 'th-resizer';
+            r.addEventListener('mousedown', startResize);
+            r.addEventListener('click', e => e.stopPropagation());
+            th.appendChild(r);
+        });
+    }
+
+    let resizingTh = null;
+    let startX = 0;
+    let startWidth = 0;
+    let didMove = false;
+    let suppressClick = false;
+
+    function startResize(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        resizingTh = e.currentTarget.parentElement;
+        startX = e.pageX;
+        startWidth = resizingTh.getBoundingClientRect().width;
+        didMove = false;
+        e.currentTarget.classList.add('dragging');
+        document.body.classList.add('col-resizing');
+
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    }
+
+    function onMove(e) {
+        if (!resizingTh) return;
+        const dx = e.pageX - startX;
+        if (Math.abs(dx) > 2) didMove = true;
+        const newWidth = Math.max(30, startWidth + dx);
+        resizingTh.style.width = newWidth + 'px';
+        resizingTh.style.minWidth = newWidth + 'px';
+    }
+
+    function onUp(e) {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.body.classList.remove('col-resizing');
+        const resizer = resizingTh ? resizingTh.querySelector('.th-resizer') : null;
+        if (resizer) resizer.classList.remove('dragging');
+        if (resizingTh) {
+            saveWidths();
+            if (didMove) {
+                suppressClick = true;
+                // Погасим следующий клик (чтобы не сработала сортировка по th)
+                setTimeout(() => { suppressClick = false; }, 0);
+            }
+        }
+        resizingTh = null;
+    }
+
+    // Гасим клик по th после ресайза (capture-фаза, чтобы поймать inline onclick)
+    document.addEventListener('click', function(e) {
+        if (suppressClick) {
+            e.stopPropagation();
+            e.preventDefault();
+            suppressClick = false;
+        }
+    }, true);
+
+    // Восстановление ширин при загрузке
+    const saved = loadWidths();
+    if (saved) applyWidths(saved);
+
+    // Добавляем ручки после отрисовки
+    ensureResizers();
+
+    // Сброс ширин
+    window.resetColumnWidths = function() {
+        try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+        getHeaders().forEach(th => {
+            th.style.width = '';
+            th.style.minWidth = '';
+        });
+    };
+})();
+
+// =========================================================================
+// ЛОГИКА ЭКРАНА
+// =========================================================================
+
 // --- Логика для Контрольного мастера ---
 let pendingChanges = {};
 function toggleQcCell(el) {
