@@ -318,8 +318,8 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <td class="col-material">{{ item.product_code }}</td>
                     <td class="col-name">{{ item.name }}</td>
                     <td class="col-batch">{{ item.batch }}</td>
-                    <td class="col-date">{{ item.manufacture_date }}</td>
-                    <td class="col-expiry">{{ item.expiry_date }}</td>
+                    <td class="col-date">{{ item.manufacture_date|fmt_date }}</td>
+                    <td class="col-expiry">{{ item.expiry_date|fmt_date }}</td>
                     <td class="col-temp">{{ item.storage_temp }}</td>
                     <td class="col-free">{{ item.free_stock }}</td>
                     <td class="col-qc">{{ item.qc_stock }}</td>
@@ -340,8 +340,8 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                         {% endif %}
                     </td>
                     <td class="col-mid">{{ item.shipped_by or '-' }}</td>
-                    <td class="col-date">{{ item.shipped_date or '-' }}</td>
-                    <td class="col-date">{{ item.shipment_date or '-' }}</td>
+                    <td class="col-date">{{ item.shipped_date|fmt_date or '-' }}</td>
+                    <td class="col-date">{{ item.shipment_date|fmt_date or '-' }}</td>
                     <td class="col-comment">
                         {% if user_rights == 'Администратор' %}
                             <input type="text" class="editable-input comment-input comment-input-admin" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария">
@@ -359,8 +359,8 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <td class="col-material">{{ item.product_code }}</td>
                     <td class="col-name">{{ item.name }}</td>
                     <td class="col-batch">{{ item.batch }}</td>
-                    <td class="col-date">{{ item.manufacture_date }}</td>
-                    <td class="col-expiry">{{ item.expiry_date }}</td>
+                    <td class="col-date">{{ item.manufacture_date|fmt_date }}</td>
+                    <td class="col-expiry">{{ item.expiry_date|fmt_date }}</td>
                     <td class="col-temp">{{ item.storage_temp }}</td>
                     <td class="col-free">{{ item.free_stock }}</td>
                     <td class="col-qc">{{ item.qc_stock }}</td>
@@ -712,6 +712,33 @@ function updateStats() {
 }
 
 // --- Модалка выбора даты отгрузки ---
+// Возвращает дефолтную дату отгрузки по системной дате компьютера:
+//   Пн–Чт -> сегодня + 1 день
+//   Пт–Вс -> ближайший понедельник
+function getDefaultShipmentDate() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const day = today.getDay(); // 0=Вс, 1=Пн, ... 6=Сб
+    const result = new Date(today);
+    if (day >= 1 && day <= 4) {
+        // Понедельник–Четверг: +1 день
+        result.setDate(result.getDate() + 1);
+    } else {
+        // Пятница, суббота, воскресенье: ближайший понедельник
+        // Пт(5): +3, Сб(6): +2, Вс(0): +1
+        const offset = (8 - day) % 7;
+        result.setDate(result.getDate() + offset);
+    }
+    return result;
+}
+
+function formatDateForInput(d) {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
 function openShipDateModal() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
     if (checkboxes.length === 0) { alert('Не выбрано ни одной серии для отгрузки.'); return; }
@@ -719,12 +746,9 @@ function openShipDateModal() {
     const input = document.getElementById('shipDateInput');
     const err = document.getElementById('shipDateError');
     err.textContent = '';
-    // Дефолт — сегодня (системная дата компьютера)
-    const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    input.value = `${yyyy}-${mm}-${dd}`;
+    // Дефолт — рассчитанная дата отгрузки (системная дата компьютера)
+    const defaultDate = getDefaultShipmentDate();
+    input.value = formatDateForInput(defaultDate);
     modal.classList.add('active');
     setTimeout(() => input.focus(), 50);
 }
@@ -735,7 +759,6 @@ function closeShipDateModal() {
 
 function validateShipDate(value) {
     if (!value) return 'Выберите дату отгрузки.';
-    // Парсим как локальную дату (не UTC), чтобы сравнение шло с системной датой компьютера
     const parts = value.split('-').map(Number);
     if (parts.length !== 3) return 'Неверный формат даты.';
     const d = new Date(parts[0], parts[1] - 1, parts[2]);

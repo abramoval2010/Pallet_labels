@@ -1,7 +1,7 @@
 # app/__init__.py
 import os
 import sys
-from datetime import timedelta
+from datetime import timedelta, datetime
 from flask import Flask
 from flask_session import Session
 
@@ -25,6 +25,27 @@ from app.routes.upload import upload_bp
 from app.routes.labels import labels_bp
 from app.routes.transport import transport_bp
 from app.routes.gp_series import gp_series_bp
+
+
+def _fmt_date_filter(value):
+    """
+    Jinja-фильтр: приводит дату из формата 'YYYY-MM-DD' (как хранится в БД)
+    к 'DD.MM.YYYY'. Устойчив к None / пустым строкам / уже нестандартным значениям.
+    """
+    if value is None:
+        return ''
+    s = str(value).strip()
+    if not s:
+        return ''
+    # Пробуем распарсить как YYYY-MM-DD (возможно, с временем)
+    for fmt in ('%Y-%m-%d', '%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S'):
+        try:
+            dt = datetime.strptime(s, fmt)
+            return dt.strftime('%d.%m.%Y')
+        except ValueError:
+            continue
+    # Если не получилось — возвращаем как есть
+    return s
 
 
 def create_app():
@@ -101,7 +122,12 @@ def create_app():
     app.register_blueprint(gp_series_bp)
 
     # =========================================================================
-    # 5. ОБРАБОТЧИКИ ОШИБОК
+    # 5. JINJA-ФИЛЬТРЫ
+    # =========================================================================
+    app.add_template_filter(_fmt_date_filter, 'fmt_date')
+
+    # =========================================================================
+    # 6. ОБРАБОТЧИКИ ОШИБОК
     # =========================================================================
     @app.errorhandler(404)
     def not_found_error(error):
