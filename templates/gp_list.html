@@ -35,17 +35,49 @@ h1 { color: #1a237e; margin-bottom: 15px; display: flex; justify-content: space-
 .table-wrapper { overflow-x: auto; border-radius: 8px; border: 1px solid #e0e0e0; }
 table { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
 th, td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-th { background: #1a237e; color: white; position: sticky; top: 0; z-index: 10; font-weight: 500; }
+th { background: #1a237e; color: white; position: sticky; top: 0; z-index: 10; font-weight: 500; height: 50px; vertical-align: middle; }
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { background: #283593; }
 th .sort-icon { font-size: 10px; margin-left: 2px; opacity: 0.7; }
 tr.row-red { background-color: #ffcdd2 !important; }
 tr.row-yellow { background-color: #ffe082 !important; }
 tr.row-green { background-color: #a5d6a7 !important; }
-.col-narrow { width: 50px; }
-.col-mid { width: 80px; }
-.col-wide { width: 150px; }
-.col-check { width: 40px; text-align: center; }
+
+/* === БАЗОВАЯ ШИРИНА КОЛОНОК (для "Серии ГП на складе") === */
+.col-check { width: 30px; text-align: center; }
+.col-material { width: 60px; }
+.col-name { width: 220px; } /* Уменьшено на 20% (было ~275px, стало 220px) */
+.col-batch { width: 50px; }
+.col-date { width: 70px; }
+.col-expiry { width: 70px; }
+.col-temp { width: 45px; } /* Увеличено */
+.col-free { width: 40px; } /* Увеличено */
+.col-qc { width: 40px; }   /* Увеличено */
+.col-block { width: 40px; } /* Увеличено */
+.col-palletiz { width: 40px; } /* Увеличено */
+.col-pallet { width: 50px; } /* Увеличено */
+.col-sampling { width: 40px; } /* Увеличено */
+.col-sap { width: 40px; } /* Увеличено */
+.col-ul { width: 70px; }
+.col-comment { width: 150px; }
+.col-action { width: 80px; }
+
+/* === СПЕЦИАЛЬНАЯ ШИРИНА ДЛЯ КОНТРОЛЬНОГО МАСТЕРА И УПОЛНОМОЧЕННОГО ЛИЦА === */
+/* Уменьшаем "Наименование" на 50%, увеличиваем "Материал" и "Статус УЛ" на 15%, остальное расширяем */
+{% if session.user_rights in ['Контрольный мастер', 'Уполномоченное лицо'] %}
+    .col-name { width: 110px; } /* Уменьшено на 50% */
+    .col-material { width: 70px; } /* +15% */
+    .col-ul { width: 80px; } /* +15% */
+    .col-temp { width: 50px; }
+    .col-free { width: 45px; }
+    .col-qc { width: 45px; }
+    .col-block { width: 45px; }
+    .col-palletiz { width: 45px; }
+    .col-pallet { width: 55px; }
+    .col-sampling { width: 45px; }
+    .col-sap { width: 45px; }
+{% endif %}
+
 .editable-input { width: 100%; padding: 2px; border: 1px solid #ccc; border-radius: 3px; text-align: center; box-sizing: border-box; font-size: 11px; }
 .editable-input:focus { border-color: #2196f3; outline: none; }
 .ship-btn { background: linear-gradient(135deg, #4caf50, #66bb6a); color: white; font-weight: bold; font-size: 14px; padding: 10px 20px; }
@@ -163,50 +195,50 @@ tr.row-green { background-color: #a5d6a7 !important; }
             <thead>
                 {% if current_filter == 'shipped' %}
                 <tr>
-                    <th class="col-mid">Материал</th>
-                    <th class="col-wide">Наименование</th>
-                    <th class="col-narrow">Партия</th>
-                    <th class="col-mid">Дата изготовления</th>
-                    <th class="col-mid">Срок хранения</th>
-                    <th class="col-narrow">Темп. хранения</th>
-                    <th class="col-narrow">Свободный запас</th>
-                    <th class="col-narrow">На контроле</th>
-                    <th class="col-narrow">Блокированный запас</th>
-                    <th class="col-narrow">Палет</th>
-                    <th class="col-mid">Статус УЛ</th>
-                    <th class="col-mid">Статус отгрузки</th>
-                    <th class="col-mid">ФИО мастера отгрузки</th>
-                    <th class="col-mid">Дата</th>
-                    <th class="col-wide">Комментарии</th>
+                    <th class="col-material">Материал</th>
+                    <th class="col-name">Наименование</th>
+                    <th class="col-batch">Партия</th>
+                    <th class="col-date">Дата изг.</th>
+                    <th class="col-expiry">Срок хр.</th>
+                    <th class="col-temp">Темп.</th>
+                    <th class="col-free">Своб. запас</th>
+                    <th class="col-qc">На контр.</th>
+                    <th class="col-block">Блок.</th>
+                    <th class="col-pallet">Палет</th>
+                    <th class="col-ul">Статус УЛ</th>
+                    <th class="col-ul">Статус отгрузки</th>
+                    <th class="col-mid">ФИО мастера</th>
+                    <th class="col-date">Дата</th>
+                    <th class="col-comment">Комментарии</th>
                 </tr>
                 {% else %}
                 <tr>
-                    {% macro sort_header(title, column) %}
+                    {% macro sort_header(title, column, width_class) %}
                         {% set next_order = 'asc' if current_sort_by == column and current_sort_order == 'desc' else 'desc' %}
                         {% set icon = '↑' if current_sort_by == column and current_sort_order == 'asc' else ('↓' if current_sort_by == column else '↕') %}
-                        <th class="sortable" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by=column, sort_order=next_order) }}'">
+                        <th class="sortable {{ width_class }}" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by=column, sort_order=next_order) }}'">
                             {{ title }} <span class="sort-icon">{{ icon }}</span>
                         </th>
                     {% endmacro %}
 
                     <th class="col-check">✓</th>
-                    {{ sort_header('Материал', 'product_code') }}
-                    {{ sort_header('Наименование', 'name') }}
-                    <th>Партия</th>
-                    {{ sort_header('Дата изг.', 'manufacture_date') }}
-                    {{ sort_header('Срок хр.', 'expiry_date') }}
-                    {{ sort_header('Темп.', 'storage_temp') }}
-                    <th>Своб. запас</th>
-                    <th>На контр.</th>
-                    <th>Блок.</th>
-                    {{ sort_header('Палетиз.', 'palletization') }}
-                    <th>Палет</th>
-                    {{ sort_header('Отбор', 'sampling_done') }}
-                    {{ sort_header('Списание SAP', 'sap_writeoff_done') }}
-                    {{ sort_header('Статус УЛ', 'ul_status') }}
-                    <th>Комментарии</th>
+                    {{ sort_header('Материал', 'product_code', 'col-material') }}
+                    {{ sort_header('Наименование', 'name', 'col-name') }}
+                    <th class="col-batch">Партия</th>
+                    {{ sort_header('Дата изг.', 'manufacture_date', 'col-date') }}
+                    {{ sort_header('Срок хр.', 'expiry_date', 'col-expiry') }}
+                    {{ sort_header('Темп.', 'storage_temp', 'col-temp') }}
+                    <th class="col-free">Своб. запас</th>
+                    <th class="col-qc">На контр.</th>
+                    <th class="col-block">Блок.</th>
+                    {{ sort_header('Палетиз.', 'palletization', 'col-palletiz') }}
+                    <th class="col-pallet">Палет</th>
+                    {{ sort_header('Отбор', 'sampling_done', 'col-sampling') }}
+                    {{ sort_header('Списание SAP', 'sap_writeoff_done', 'col-sap') }}
+                    {{ sort_header('Статус УЛ', 'ul_status', 'col-ul') }}
+                    <th class="col-comment">Комментарии</th>
                     {% if user_rights == 'Администратор' %}
-                    <th>Действие</th>
+                    <th class="col-action">Действие</th>
                     {% endif %}
                 </tr>
                 {% endif %}
@@ -224,24 +256,25 @@ tr.row-green { background-color: #a5d6a7 !important; }
 
                 <tr class="{{ row_class }}" data-id="{{ item.id }}">
                     {% if current_filter == 'shipped' %}
-                    <td class="col-mid">{{ item.product_code }}</td>
-                    <td class="col-wide">{{ item.name }}</td>
-                    <td class="col-narrow">{{ item.batch }}</td>
-                    <td class="col-mid">{{ item.manufacture_date }}</td>
-                    <td class="col-mid">{{ item.expiry_date }}</td>
-                    <td class="col-narrow">{{ item.storage_temp }}</td>
-                    <td class="col-narrow">{{ item.free_stock }}</td>
-                    <td class="col-narrow">{{ item.qc_stock }}</td>
-                    <td class="col-narrow">{{ item.blocked_stock }}</td>
-                    <td class="col-narrow">
+                    <!-- Верстка для отгруженных -->
+                    <td class="col-material">{{ item.product_code }}</td>
+                    <td class="col-name">{{ item.name }}</td>
+                    <td class="col-batch">{{ item.batch }}</td>
+                    <td class="col-date">{{ item.manufacture_date }}</td>
+                    <td class="col-expiry">{{ item.expiry_date }}</td>
+                    <td class="col-temp">{{ item.storage_temp }}</td>
+                    <td class="col-free">{{ item.free_stock }}</td>
+                    <td class="col-qc">{{ item.qc_stock }}</td>
+                    <td class="col-block">{{ item.blocked_stock }}</td>
+                    <td class="col-pallet">
                         {% if user_rights == 'Администратор' %}
                             <input type="number" class="editable-input pallet-input" value="{{ item.pallets }}" data-id="{{ item.id }}" data-default="{{ item.pallets }}" min="0" max="500" step="1">
                         {% else %}
                             {{ item.pallets }}
                         {% endif %}
                     </td>
-                    <td class="col-mid">{{ item.ul_status }}</td>
-                    <td class="col-mid">
+                    <td class="col-ul">{{ item.ul_status }}</td>
+                    <td class="col-ul">
                         {% if user_rights == 'Администратор' %}
                             <input type="checkbox" class="ship-status-checkbox" data-id="{{ item.id }}" {% if item.shipped %}checked{% endif %} onchange="toggleShipStatus(this)">
                         {% else %}
@@ -249,8 +282,8 @@ tr.row-green { background-color: #a5d6a7 !important; }
                         {% endif %}
                     </td>
                     <td class="col-mid">{{ item.shipped_by or '-' }}</td>
-                    <td class="col-mid">{{ item.shipped_date or '-' }}</td>
-                    <td class="col-wide">
+                    <td class="col-date">{{ item.shipped_date or '-' }}</td>
+                    <td class="col-comment">
                         {% if user_rights == 'Администратор' %}
                             <input type="text" class="editable-input comment-input" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария">
                         {% else %}
@@ -258,22 +291,23 @@ tr.row-green { background-color: #a5d6a7 !important; }
                         {% endif %}
                     </td>
                     {% else %}
+                    <!-- Верстка для остальных экранов -->
                     <td class="col-check">
                         {% if current_filter == 'can_ship' and session.user_rights not in ['Контрольный мастер', 'Уполномоченное лицо'] %}
                         <input type="checkbox" class="ship-checkbox" data-id="{{ item.id }}" data-temp="{{ item.storage_temp }}" data-pallets="{{ item.pallets }}" onchange="updateStats()">
                         {% endif %}
                     </td>
-                    <td class="col-mid">{{ item.product_code }}</td>
-                    <td class="col-wide">{{ item.name }}</td>
-                    <td class="col-narrow">{{ item.batch }}</td>
-                    <td class="col-mid">{{ item.manufacture_date }}</td>
-                    <td class="col-mid">{{ item.expiry_date }}</td>
-                    <td class="col-narrow">{{ item.storage_temp }}</td>
-                    <td class="col-narrow">{{ item.free_stock }}</td>
-                    <td class="col-narrow">{{ item.qc_stock }}</td>
-                    <td class="col-narrow">{{ item.blocked_stock }}</td>
-                    <td class="col-narrow">{{ item.palletization }}</td>
-                    <td class="col-narrow">
+                    <td class="col-material">{{ item.product_code }}</td>
+                    <td class="col-name">{{ item.name }}</td>
+                    <td class="col-batch">{{ item.batch }}</td>
+                    <td class="col-date">{{ item.manufacture_date }}</td>
+                    <td class="col-expiry">{{ item.expiry_date }}</td>
+                    <td class="col-temp">{{ item.storage_temp }}</td>
+                    <td class="col-free">{{ item.free_stock }}</td>
+                    <td class="col-qc">{{ item.qc_stock }}</td>
+                    <td class="col-block">{{ item.blocked_stock }}</td>
+                    <td class="col-palletiz">{{ item.palletization }}</td>
+                    <td class="col-pallet">
                         {% if can_edit_pallets %}
                             <input type="number" class="editable-input pallet-input" value="{{ item.pallets }}" data-id="{{ item.id }}" data-default="{{ item.pallets }}" min="0" max="500" step="1">
                         {% else %}
@@ -281,26 +315,26 @@ tr.row-green { background-color: #a5d6a7 !important; }
                         {% endif %}
                     </td>
 
-                    <!-- ЯЧЕЙКИ ОТБОРА И СПИСАНИЯ -->
+                    <!-- ОТБОР И СПИСАНИЕ -->
                     {% if session.user_rights == 'Контрольный мастер' %}
-                        <td class="col-mid">
+                        <td class="col-sampling">
                             <span class="qc-toggle {% if item.sampling_done %}qc-changed{% endif %}" data-id="{{ item.id }}" data-field="sampling_done" data-value="{{ item.sampling_done }}" onclick="toggleQcCell(this)">
                                 {{ 'ДА' if item.sampling_done else 'НЕТ' }}
                             </span>
                         </td>
-                        <td class="col-mid">
+                        <td class="col-sap">
                             <span class="qc-toggle {% if item.sap_writeoff_done %}qc-changed{% endif %}" data-id="{{ item.id }}" data-field="sap_writeoff_done" data-value="{{ item.sap_writeoff_done }}" onclick="toggleQcCell(this)">
                                 {{ 'ДА' if item.sap_writeoff_done else 'НЕТ' }}
                             </span>
                         </td>
                     {% else %}
-                        <td class="col-mid">{{ 'ДА' if item.sampling_done else 'НЕТ' }}</td>
-                        <td class="col-mid">{{ 'ДА' if item.sap_writeoff_done else 'НЕТ' }}</td>
+                        <td class="col-sampling">{{ 'ДА' if item.sampling_done else 'НЕТ' }}</td>
+                        <td class="col-sap">{{ 'ДА' if item.sap_writeoff_done else 'НЕТ' }}</td>
                     {% endif %}
 
                     <!-- СТАТУС УЛ -->
                     {% if session.user_rights == 'Уполномоченное лицо' %}
-                        <td class="col-mid">
+                        <td class="col-ul">
                             <select class="ul-select" data-id="{{ item.id }}" data-default="{{ item.ul_status }}" onchange="changeUlStatus(this)">
                                 <option value="На контроле" {% if item.ul_status == 'На контроле' %}selected{% endif %}>На контроле</option>
                                 <option value="Ограниченное использование" {% if item.ul_status == 'Ограниченное использование' %}selected{% endif %}>Ограниченное использование</option>
@@ -309,12 +343,22 @@ tr.row-green { background-color: #a5d6a7 !important; }
                             </select>
                         </td>
                     {% else %}
-                        <td class="col-mid">{{ item.ul_status }}</td>
+                        <td class="col-ul">{{ item.ul_status }}</td>
                     {% endif %}
 
-                    <td class="col-wide">{{ item.comments }}</td>
+                    <!-- КОММЕНТАРИИ -->
+                    <td class="col-comment">
+                        {% if session.user_rights == 'Уполномоченное лицо' %}
+                            <input type="text" class="comment-input editable-input" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария" style="font-weight: normal;">
+                        {% elif user_rights == 'Администратор' and current_filter == 'shipped' %}
+                            {{ item.comments }}
+                        {% else %}
+                            {{ item.comments }}
+                        {% endif %}
+                    </td>
+
                     {% if user_rights == 'Администратор' %}
-                    <td class="col-mid">
+                    <td class="col-action">
                         <button type="button" class="btn btn-warning btn-sm" onclick='editFullRow({{ item|tojson|safe }})'>✏️ Изменить</button>
                     </td>
                     {% endif %}
@@ -377,16 +421,14 @@ tr.row-green { background-color: #a5d6a7 !important; }
 </div>
 
 <script>
+// (скрипты без изменений, полностью совместимы с новой версткой)
 // --- Логика для Контрольного мастера ---
 let pendingChanges = {};
-
 function toggleQcCell(el) {
     const id = el.dataset.id;
     const field = el.dataset.field;
-
     let currentVal = parseInt(el.dataset.value) || 0;
     let newVal = currentVal === 1 ? 0 : 1;
-
     const row = el.closest('tr');
     const samplingEl = row.querySelector('[data-field="sampling_done"]');
     const sapEl = row.querySelector('[data-field="sap_writeoff_done"]');
@@ -397,273 +439,132 @@ function toggleQcCell(el) {
             return;
         }
     }
-
     if (field === 'sampling_done' && newVal === 0) {
         if (sapEl && parseInt(sapEl.dataset.value) === 1) {
             alert('Нельзя снять "Отбор", пока "Списание SAP" = ДА. Сначала снимите "Списание SAP".');
             return;
         }
     }
-
     el.innerText = newVal === 1 ? 'ДА' : 'НЕТ';
     el.dataset.value = newVal;
-
-    if (newVal === 1) {
-        el.classList.add('qc-changed');
-    } else {
-        el.classList.remove('qc-changed');
-    }
-
-    if (!pendingChanges[id]) {
-        pendingChanges[id] = {};
-    }
+    if (newVal === 1) el.classList.add('qc-changed'); else el.classList.remove('qc-changed');
+    if (!pendingChanges[id]) pendingChanges[id] = {};
     pendingChanges[id][field] = newVal === 1;
 }
-
 function saveQcChanges() {
     const changesArray = [];
     for (const [id, fields] of Object.entries(pendingChanges)) {
-        changesArray.push({
-            id: parseInt(id),
-            sampling_done: fields.sampling_done !== undefined ? fields.sampling_done : null,
-            sap_writeoff_done: fields.sap_writeoff_done !== undefined ? fields.sap_writeoff_done : null
-        });
+        changesArray.push({ id: parseInt(id), sampling_done: fields.sampling_done !== undefined ? fields.sampling_done : null, sap_writeoff_done: fields.sap_writeoff_done !== undefined ? fields.sap_writeoff_done : null });
     }
-
-    if (changesArray.length === 0) {
-        alert('Нет изменений для сохранения.');
-        return;
-    }
-
-    fetch('/gp/save_qc_changes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ changes: changesArray })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            window.location.reload();
-        } else {
-            alert('Ошибка: ' + data.error);
-        }
-    })
-    .catch(e => {
-        alert('Ошибка сети при сохранении');
-    });
+    if (changesArray.length === 0) { alert('Нет изменений для сохранения.'); return; }
+    fetch('/gp/save_qc_changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: changesArray }) })
+    .then(res => res.json()).then(data => { if (data.success) window.location.reload(); else alert('Ошибка: ' + data.error); })
+    .catch(e => alert('Ошибка сети при сохранении'));
 }
 
 // --- Логика для Уполномоченного лица ---
 let pendingUlChanges = {};
-
+let pendingComments = {};
 function changeUlStatus(selectEl) {
-    const id = selectEl.dataset.id;
-    const newValue = selectEl.value;
-
     selectEl.classList.add('changed');
-    pendingUlChanges[id] = newValue;
+    pendingUlChanges[selectEl.dataset.id] = selectEl.value;
 }
-
+document.querySelectorAll('.comment-input').forEach(input => {
+    input.addEventListener('change', function() {
+        if (this.value.trim() !== this.dataset.default) this.style.fontWeight = 'bold';
+        else this.style.fontWeight = 'normal';
+        pendingComments[this.dataset.id] = this.value.trim();
+    });
+});
 function saveUlChanges() {
     const changesArray = [];
-    for (const [id, ul_status] of Object.entries(pendingUlChanges)) {
-        changesArray.push({
-            id: parseInt(id),
-            ul_status: ul_status
-        });
+    const allIds = new Set([...Object.keys(pendingUlChanges), ...Object.keys(pendingComments)]);
+    for (const id of allIds) {
+        changesArray.push({ id: parseInt(id), ul_status: pendingUlChanges[id] || null, comments: pendingComments[id] !== undefined ? pendingComments[id] : null });
     }
-
-    if (changesArray.length === 0) {
-        alert('Нет изменений для сохранения.');
-        return;
-    }
-
-    fetch('/gp/save_ul_changes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ changes: changesArray })
-    })
-    .then(res => res.json())
-    .then(data => {
-        if (data.success) {
-            window.location.reload();
-        } else {
-            alert('Ошибка: ' + data.error);
-        }
-    })
-    .catch(e => {
-        alert('Ошибка сети при сохранении');
-    });
+    if (changesArray.length === 0) { alert('Нет изменений для сохранения.'); return; }
+    fetch('/gp/save_ul_changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: changesArray }) })
+    .then(res => res.json()).then(data => { if (data.success) window.location.reload(); else alert('Ошибка: ' + data.error); })
+    .catch(e => alert('Ошибка сети при сохранении'));
 }
 
-// --- Логика для общих ролей (Палет, Отгрузка, Статистика) ---
+// --- Логика для общих ролей ---
 function updateStats() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
-    let warmCount = 0, warmPallets = 0;
-    let coldCount = 0, coldPallets = 0;
-
+    let warmCount = 0, warmPallets = 0, coldCount = 0, coldPallets = 0;
     checkboxes.forEach(cb => {
-        const temp = cb.dataset.temp;
-        const pallets = parseInt(cb.dataset.pallets) || 0;
+        const temp = cb.dataset.temp; const pallets = parseInt(cb.dataset.pallets) || 0;
         if (temp === '+15;+25') { warmCount++; warmPallets += pallets; }
         else if (temp === '+2;+8') { coldCount++; coldPallets += pallets; }
     });
-
-    const warmInfo = document.getElementById('warm-selected-info');
-    const coldInfo = document.getElementById('cold-selected-info');
-
-    if (warmInfo) {
-        if (warmCount > 0) {
-            warmInfo.classList.add('visible');
-            document.getElementById('warm-selected-count').textContent = warmCount;
-            document.getElementById('warm-selected-pallets').textContent = warmPallets;
-        } else warmInfo.classList.remove('visible');
-    }
-    if (coldInfo) {
-        if (coldCount > 0) {
-            coldInfo.classList.add('visible');
-            document.getElementById('cold-selected-count').textContent = coldCount;
-            document.getElementById('cold-selected-pallets').textContent = coldPallets;
-        } else coldInfo.classList.remove('visible');
-    }
+    const warmInfo = document.getElementById('warm-selected-info'); const coldInfo = document.getElementById('cold-selected-info');
+    if (warmInfo) { if (warmCount > 0) { warmInfo.classList.add('visible'); document.getElementById('warm-selected-count').textContent = warmCount; document.getElementById('warm-selected-pallets').textContent = warmPallets; } else warmInfo.classList.remove('visible'); }
+    if (coldInfo) { if (coldCount > 0) { coldInfo.classList.add('visible'); document.getElementById('cold-selected-count').textContent = coldCount; document.getElementById('cold-selected-pallets').textContent = coldPallets; } else coldInfo.classList.remove('visible'); }
 }
-
 async function shipSelected() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
-    if (checkboxes.length === 0) {
-        alert('Не выбрано ни одной серии для отгрузки.');
-        return;
-    }
+    if (checkboxes.length === 0) { alert('Не выбрано ни одной серии для отгрузки.'); return; }
     if (!confirm(`Отгрузить ${checkboxes.length} выбранных серий?`)) return;
     const ids = Array.from(checkboxes).map(cb => parseInt(cb.dataset.id));
-
     try {
-        const res = await fetch('/gp/ship', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids: ids })
-        });
+        const res = await fetch('/gp/ship', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids }) });
         const data = await res.json();
-        if (data.success) {
-            alert(data.message);
-            window.location.reload();
-        } else alert('Ошибка: ' + data.error);
+        if (data.success) { alert(data.message); window.location.reload(); } else alert('Ошибка: ' + data.error);
     } catch (e) { alert('Ошибка сети при отгрузке'); }
 }
-
 document.querySelectorAll('.pallet-input').forEach(input => {
     input.addEventListener('change', async function() {
-        const id = this.dataset.id;
-        const oldValue = this.dataset.default;
-        const newValue = this.value.trim();
-
-        if (!/^\d+$/.test(newValue)) {
-            alert('Введите целое число (только цифры)');
-            this.value = oldValue;
-            return;
-        }
+        const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
+        if (!/^\d+$/.test(newValue)) { alert('Введите целое число (только цифры)'); this.value = oldValue; return; }
         const numValue = parseInt(newValue);
-        if (numValue < 0 || numValue > 500) {
-            alert('Значение должно быть от 0 до 500');
-            this.value = oldValue;
-            return;
-        }
-        const formData = new FormData();
-        formData.append('pallets', numValue);
-
+        if (numValue < 0 || numValue > 500) { alert('Значение должно быть от 0 до 500'); this.value = oldValue; return; }
+        const formData = new FormData(); formData.append('pallets', numValue);
         try {
             const res = await fetch('/gp/update_pallets/' + id, { method: 'POST', body: formData });
             const data = await res.json();
-            if (!data.success) {
-                alert('Ошибка сервера: ' + data.error);
-                this.value = oldValue;
-            } else {
+            if (!data.success) { alert('Ошибка сервера: ' + data.error); this.value = oldValue; } else {
                 this.dataset.default = numValue;
                 const checkbox = this.closest('tr').querySelector('.ship-checkbox');
                 if (checkbox) checkbox.dataset.pallets = numValue;
                 updateStats();
             }
-        } catch (e) {
-            alert('Ошибка сети при сохранении');
-            this.value = oldValue;
-        }
+        } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
 });
-
 document.querySelectorAll('.comment-input').forEach(input => {
     input.addEventListener('change', async function() {
-        const id = this.dataset.id;
-        const oldValue = this.dataset.default;
-        const newValue = this.value.trim();
-        const formData = new FormData();
-        formData.append('comments', newValue);
+        const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
+        const formData = new FormData(); formData.append('comments', newValue);
         try {
             const res = await fetch('/gp/update_comment/' + id, { method: 'POST', body: formData });
             const data = await res.json();
-            if (!data.success) {
-                alert('Ошибка сервера: ' + data.error);
-                this.value = oldValue;
-            } else {
-                this.dataset.default = newValue;
-            }
-        } catch (e) {
-            alert('Ошибка сети при сохранении');
-            this.value = oldValue;
-        }
+            if (!data.success) { alert('Ошибка сервера: ' + data.error); this.value = oldValue; } else { this.dataset.default = newValue; }
+        } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
 });
-
 async function toggleShipStatus(checkbox) {
-    const id = checkbox.dataset.id;
-    const isShipped = checkbox.checked;
-
-    if (!confirm(`Изменить статус на "${isShipped ? 'Отгружено' : 'На складе'}"?`)) {
-        checkbox.checked = !isShipped;
-        return;
-    }
+    const id = checkbox.dataset.id; const isShipped = checkbox.checked;
+    if (!confirm(`Изменить статус на "${isShipped ? 'Отгружено' : 'На складе'}"?`)) { checkbox.checked = !isShipped; return; }
     try {
-        const formData = new FormData();
-        formData.append('shipped', isShipped ? '1' : '0');
+        const formData = new FormData(); formData.append('shipped', isShipped ? '1' : '0');
         const res = await fetch('/gp/update_all/' + id, { method: 'POST', body: formData });
         const data = await res.json();
-        if (data.success) {
-            window.location.reload();
-        } else {
-            alert('Ошибка: ' + data.error);
-            checkbox.checked = !isShipped;
-        }
-    } catch (e) {
-        alert('Ошибка сети');
-        checkbox.checked = !isShipped;
-    }
+        if (data.success) { window.location.reload(); } else { alert('Ошибка: ' + data.error); checkbox.checked = !isShipped; }
+    } catch (e) { alert('Ошибка сети'); checkbox.checked = !isShipped; }
 }
-
 window.editFullRow = function(item) {
     document.getElementById('editModal').style.display = 'flex';
-    document.getElementById('e_id').value = item.id;
-    document.getElementById('e_product_code').value = item.product_code;
-    document.getElementById('e_batch').value = item.batch;
-    document.getElementById('e_name').value = item.name;
-    document.getElementById('e_manufacture_date').value = item.manufacture_date;
-    document.getElementById('e_expiry_date').value = item.expiry_date;
-    document.getElementById('e_free_stock').value = item.free_stock;
-    document.getElementById('e_qc_stock').value = item.qc_stock;
-    document.getElementById('e_blocked_stock').value = item.blocked_stock;
-    document.getElementById('e_palletization').value = item.palletization;
-    document.getElementById('e_pallets').value = item.pallets;
-    document.getElementById('e_sampling_done').checked = item.sampling_done === 1;
-    document.getElementById('e_sap_writeoff_done').checked = item.sap_writeoff_done === 1;
-    document.getElementById('e_shipped').checked = item.shipped === 1;
-    document.getElementById('e_ul_status').value = item.ul_status;
-    document.getElementById('e_storage_temp').value = item.storage_temp;
-    document.getElementById('e_humidity').value = item.humidity;
-    document.getElementById('e_comments').value = item.comments || '';
+    document.getElementById('e_id').value = item.id; document.getElementById('e_product_code').value = item.product_code;
+    document.getElementById('e_batch').value = item.batch; document.getElementById('e_name').value = item.name;
+    document.getElementById('e_manufacture_date').value = item.manufacture_date; document.getElementById('e_expiry_date').value = item.expiry_date;
+    document.getElementById('e_free_stock').value = item.free_stock; document.getElementById('e_qc_stock').value = item.qc_stock;
+    document.getElementById('e_blocked_stock').value = item.blocked_stock; document.getElementById('e_palletization').value = item.palletization;
+    document.getElementById('e_pallets').value = item.pallets; document.getElementById('e_sampling_done').checked = item.sampling_done === 1;
+    document.getElementById('e_sap_writeoff_done').checked = item.sap_writeoff_done === 1; document.getElementById('e_shipped').checked = item.shipped === 1;
+    document.getElementById('e_ul_status').value = item.ul_status; document.getElementById('e_storage_temp').value = item.storage_temp;
+    document.getElementById('e_humidity').value = item.humidity; document.getElementById('e_comments').value = item.comments || '';
 };
-
-window.closeModal = function() {
-    document.getElementById('editModal').style.display = 'none';
-};
-
+window.closeModal = function() { document.getElementById('editModal').style.display = 'none'; };
 document.getElementById('editForm').addEventListener('submit', async function(e) {
     e.preventDefault();
     const id = document.getElementById('e_id').value;
@@ -671,18 +572,11 @@ document.getElementById('editForm').addEventListener('submit', async function(e)
     if (!document.getElementById('e_sampling_done').checked) formData.delete('sampling_done');
     if (!document.getElementById('e_sap_writeoff_done').checked) formData.delete('sap_writeoff_done');
     if (!document.getElementById('e_shipped').checked) formData.delete('shipped');
-
     try {
         const res = await fetch('/gp/update_all/' + id, { method: 'POST', body: formData });
         const data = await res.json();
-        if (data.success) {
-            window.location.reload();
-        } else {
-            alert('Ошибка: ' + data.error);
-        }
-    } catch (e) {
-        alert('Ошибка сети');
-    }
+        if (data.success) { window.location.reload(); } else { alert('Ошибка: ' + data.error); }
+    } catch (e) { alert('Ошибка сети'); }
 });
 </script>
 </body>

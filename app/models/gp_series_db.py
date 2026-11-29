@@ -205,7 +205,6 @@ class GpSeriesDatabase:
             return False, f"Ошибка при отгрузке: {str(e)}", 0, 0
 
     def import_from_excel(self, filepath, table_name, materials_db):
-        """Импорт из Excel. ВСЕГДА возвращает 4 значения: (success, message, new_count, upd_count)"""
         try:
             wb = load_workbook(filepath, data_only=True)
             ws = wb.active
@@ -353,6 +352,13 @@ class GpSeriesDatabase:
                 else:
                     pallets = 0
 
+                # Автоматическое определение статуса УЛ
+                auto_ul_status = 'На контроле'
+                if free_stock > 0 and qc_stock == 0:
+                    auto_ul_status = 'Свободное использование'
+                elif free_stock == 0 and qc_stock == 0 and blocked_stock > 0:
+                    auto_ul_status = 'Блок'
+
                 existing = self.get_by_product_and_batch(table_name, product_code, batch)
 
                 if existing:
@@ -363,7 +369,8 @@ class GpSeriesDatabase:
                         'storage_temp': temp,
                         'humidity': hum,
                         'palletization': palletization,
-                        'pallets': pallets
+                        'pallets': pallets,
+                        'ul_status': auto_ul_status
                     }
                     self.update_series(table_name, existing['id'], update_data)
                     updated_count += 1
@@ -375,9 +382,9 @@ class GpSeriesDatabase:
                                 manufacture_date, product_code, batch, name, storage_temp, humidity,
                                 qc_stock, free_stock, blocked_stock, expiry_date, palletization, pallets,
                                 sampling_done, sap_writeoff_done, ul_status, shipped, comments
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'На контроле', 0, '')
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, '')
                         ''', (manuf_date, product_code, batch, name, temp, hum, qc_stock, free_stock, blocked_stock,
-                              expiry_date, palletization, pallets))
+                              expiry_date, palletization, pallets, auto_ul_status))
                         conn.commit()
                         imported_count += 1
 
@@ -387,5 +394,4 @@ class GpSeriesDatabase:
             print(f"Ошибка импорта: {e}")
             import traceback
             traceback.print_exc()
-            # В случае любой ошибки возвращаем 4 значения
             return False, f"Ошибка при чтении файла: {str(e)}", 0, 0

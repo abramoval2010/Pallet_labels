@@ -5,6 +5,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, sessio
 from werkzeug.utils import secure_filename
 from app.utils.decorators import login_required
 
+# Создаем Blueprint (этой строки не хватало)
 gp_series_bp = Blueprint('gp_series', __name__)
 
 GP_ACCESS_ROLES = ['Администратор', 'Менеджер ОСЛ', 'Мастер/оператор ГП', 'Контрольный мастер', 'Уполномоченное лицо']
@@ -199,7 +200,6 @@ def save_qc_changes():
 @gp_series_bp.route('/gp/save_ul_changes', methods=['POST'])
 @login_required
 def save_ul_changes():
-    """Сохранение статусов УЛ (для Уполномоченного лица)"""
     if session.get('user_rights') != 'Уполномоченное лицо':
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
     try:
@@ -215,8 +215,39 @@ def save_ul_changes():
 
         for change in changes:
             series_id = change.get('id')
-            ul_status = change.get('ul_status')
-            gp_db.update_series(table_name, series_id, {'ul_status': ul_status})
+            data = {}
+
+            if change.get('ul_status') is not None:
+                ul_status = change['ul_status']
+                data['ul_status'] = ul_status
+
+                # Перемещение остатков при смене статуса УЛ
+                if ul_status in ['Свободное использование', 'Блок']:
+                    with gp_db.get_connection() as conn:
+                        cursor = conn.cursor()
+                        cursor.execute(f"SELECT qc_stock, free_stock, blocked_stock FROM {table_name} WHERE id = ?",
+                                       (series_id,))
+                        row = cursor.fetchone()
+                        if row:
+                            qc = row['qc_stock'] or 0
+                            free = row['free_stock'] or 0
+                            block = row['blocked_stock'] or 0
+                            total = qc + free + block
+
+                            if ul_status == 'Свободное использование':
+                                data['free_stock'] = total
+                                data['qc_stock'] = 0
+                                data['blocked_stock'] = 0
+                            elif ul_status == 'Блок':
+                                data['blocked_stock'] = total
+                                data['qc_stock'] = 0
+                                data['free_stock'] = 0
+
+            if change.get('comments') is not None:
+                data['comments'] = change['comments']
+
+            if data:
+                gp_db.update_series(table_name, series_id, data)
 
         db = current_app.config.get('db')
         user = db.find_user(session['user'])
@@ -224,7 +255,7 @@ def save_ul_changes():
         category = 'gp_training' if is_training else 'gp_working'
 
         db.log_action(session['user'], 'UPDATE_UL_STATUS',
-                      f"Уполномоченное лицо {user_name} обновило {len(changes)} записей (Статус УЛ).",
+                      f"Уполномоченное лицо {user_name} обновило {len(changes)} записей (Статус УЛ/Комментарии).",
                       category=category)
 
         return jsonify({'success': True, 'message': 'Изменения сохранены'})
