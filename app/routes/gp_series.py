@@ -300,6 +300,60 @@ def ship():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@gp_series_bp.route('/gp/update_shipped/<int:series_id>', methods=['POST'])
+@login_required
+def update_shipped(series_id):
+    """
+    Точечное изменение только статуса отгрузки (shipped).
+    Не трогает остальные поля записи — в отличие от /gp/update_all.
+    Доступно только Администратору (как и прежний чекбокс в таблице отгруженных).
+    """
+    if session.get('user_rights') != 'Администратор':
+        return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
+    try:
+        shipped_raw = request.form.get('shipped', '0')
+        shipped = 1 if str(shipped_raw).lower() in ('1', 'true', 'on', 'yes') else 0
+
+        settings_manager = current_app.config.get('settings_manager')
+        is_training = settings_manager.get('gp_table_mode') == 'training'
+        table_name = 'gp_series_training' if is_training else 'gp_series'
+        gp_db = current_app.config.get('gp_series_db')
+
+        if shipped:
+            db = current_app.config.get('db')
+            user = db.find_user(session['user'])
+            user_name = f"{user['lname']} {user['fname']}" if user else session['user']
+            now_str = settings_manager.get_now().strftime('%Y-%m-%d %H:%M:%S')
+            date_part = now_str.split(' ')[0]
+            time_part = now_str.split(' ')[1] if ' ' in now_str else ''
+
+            gp_db.update_series(table_name, series_id, {
+                'shipped': 1,
+                'shipped_by': user_name,
+                'shipped_date': date_part,
+                'shipped_time': time_part
+            })
+        else:
+            gp_db.update_series(table_name, series_id, {
+                'shipped': 0,
+                'shipped_by': None,
+                'shipped_date': None,
+                'shipped_time': None
+            })
+
+        db = current_app.config.get('db')
+        db_type = "учебной" if is_training else "рабочей"
+        category = 'gp_training' if is_training else 'gp_working'
+        action_word = "Отгружено" if shipped else "Возвращено на склад"
+        db.log_action(session['user'], 'UPDATE_SHIPPED',
+                      f"Изменён статус отгрузки ({db_type}): ID {series_id} -> {action_word}",
+                      category=category)
+
+        return jsonify({'success': True})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @gp_series_bp.route('/gp/update_pallets/<int:series_id>', methods=['POST'])
 @login_required
 def update_pallets(series_id):

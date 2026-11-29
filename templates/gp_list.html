@@ -46,28 +46,27 @@ tr.row-green { background-color: #a5d6a7 !important; }
 /* === БАЗОВАЯ ШИРИНА КОЛОНОК (для "Серии ГП на складе") === */
 .col-check { width: 30px; text-align: center; }
 .col-material { width: 60px; }
-.col-name { width: 220px; } /* Уменьшено на 20% (было ~275px, стало 220px) */
+.col-name { width: 220px; }
 .col-batch { width: 50px; }
 .col-date { width: 70px; }
 .col-expiry { width: 70px; }
-.col-temp { width: 45px; } /* Увеличено */
-.col-free { width: 40px; } /* Увеличено */
-.col-qc { width: 40px; }   /* Увеличено */
-.col-block { width: 40px; } /* Увеличено */
-.col-palletiz { width: 40px; } /* Увеличено */
-.col-pallet { width: 50px; } /* Увеличено */
-.col-sampling { width: 40px; } /* Увеличено */
-.col-sap { width: 40px; } /* Увеличено */
+.col-temp { width: 45px; }
+.col-free { width: 40px; }
+.col-qc { width: 40px; }
+.col-block { width: 40px; }
+.col-palletiz { width: 40px; }
+.col-pallet { width: 50px; }
+.col-sampling { width: 40px; }
+.col-sap { width: 40px; }
 .col-ul { width: 70px; }
 .col-comment { width: 150px; }
 .col-action { width: 80px; }
 
 /* === СПЕЦИАЛЬНАЯ ШИРИНА ДЛЯ КОНТРОЛЬНОГО МАСТЕРА И УПОЛНОМОЧЕННОГО ЛИЦА === */
-/* Уменьшаем "Наименование" на 50%, увеличиваем "Материал" и "Статус УЛ" на 15%, остальное расширяем */
 {% if session.user_rights in ['Контрольный мастер', 'Уполномоченное лицо'] %}
-    .col-name { width: 110px; } /* Уменьшено на 50% */
-    .col-material { width: 70px; } /* +15% */
-    .col-ul { width: 80px; } /* +15% */
+    .col-name { width: 110px; }
+    .col-material { width: 70px; }
+    .col-ul { width: 80px; }
     .col-temp { width: 50px; }
     .col-free { width: 45px; }
     .col-qc { width: 45px; }
@@ -285,7 +284,7 @@ tr.row-green { background-color: #a5d6a7 !important; }
                     <td class="col-date">{{ item.shipped_date or '-' }}</td>
                     <td class="col-comment">
                         {% if user_rights == 'Администратор' %}
-                            <input type="text" class="editable-input comment-input" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария">
+                            <input type="text" class="editable-input comment-input comment-input-admin" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария">
                         {% else %}
                             {{ item.comments or '-' }}
                         {% endif %}
@@ -349,7 +348,7 @@ tr.row-green { background-color: #a5d6a7 !important; }
                     <!-- КОММЕНТАРИИ -->
                     <td class="col-comment">
                         {% if session.user_rights == 'Уполномоченное лицо' %}
-                            <input type="text" class="comment-input editable-input" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария" style="font-weight: normal;">
+                            <input type="text" class="comment-input comment-input-ul editable-input" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария" style="font-weight: normal;">
                         {% elif user_rights == 'Администратор' and current_filter == 'shipped' %}
                             {{ item.comments }}
                         {% else %}
@@ -421,7 +420,6 @@ tr.row-green { background-color: #a5d6a7 !important; }
 </div>
 
 <script>
-// (скрипты без изменений, полностью совместимы с новой версткой)
 // --- Логика для Контрольного мастера ---
 let pendingChanges = {};
 function toggleQcCell(el) {
@@ -469,13 +467,6 @@ function changeUlStatus(selectEl) {
     selectEl.classList.add('changed');
     pendingUlChanges[selectEl.dataset.id] = selectEl.value;
 }
-document.querySelectorAll('.comment-input').forEach(input => {
-    input.addEventListener('change', function() {
-        if (this.value.trim() !== this.dataset.default) this.style.fontWeight = 'bold';
-        else this.style.fontWeight = 'normal';
-        pendingComments[this.dataset.id] = this.value.trim();
-    });
-});
 function saveUlChanges() {
     const changesArray = [];
     const allIds = new Set([...Object.keys(pendingUlChanges), ...Object.keys(pendingComments)]);
@@ -531,7 +522,18 @@ document.querySelectorAll('.pallet-input').forEach(input => {
         } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
 });
-document.querySelectorAll('.comment-input').forEach(input => {
+
+// --- Комментарии Уполномоченного лица: только накопление, без AJAX ---
+document.querySelectorAll('.comment-input-ul').forEach(input => {
+    input.addEventListener('change', function() {
+        if (this.value.trim() !== this.dataset.default) this.style.fontWeight = 'bold';
+        else this.style.fontWeight = 'normal';
+        pendingComments[this.dataset.id] = this.value.trim();
+    });
+});
+
+// --- Комментарии Администратора на экране отгруженных: мгновенный AJAX ---
+document.querySelectorAll('.comment-input-admin').forEach(input => {
     input.addEventListener('change', async function() {
         const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
         const formData = new FormData(); formData.append('comments', newValue);
@@ -542,12 +544,13 @@ document.querySelectorAll('.comment-input').forEach(input => {
         } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
 });
+
 async function toggleShipStatus(checkbox) {
     const id = checkbox.dataset.id; const isShipped = checkbox.checked;
     if (!confirm(`Изменить статус на "${isShipped ? 'Отгружено' : 'На складе'}"?`)) { checkbox.checked = !isShipped; return; }
     try {
         const formData = new FormData(); formData.append('shipped', isShipped ? '1' : '0');
-        const res = await fetch('/gp/update_all/' + id, { method: 'POST', body: formData });
+        const res = await fetch('/gp/update_shipped/' + id, { method: 'POST', body: formData });
         const data = await res.json();
         if (data.success) { window.location.reload(); } else { alert('Ошибка: ' + data.error); checkbox.checked = !isShipped; }
     } catch (e) { alert('Ошибка сети'); checkbox.checked = !isShipped; }
