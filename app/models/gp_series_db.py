@@ -48,7 +48,8 @@ class GpSeriesDatabase:
                         comments TEXT,
                         shipped_by TEXT,
                         shipped_date TEXT,
-                        shipped_time TEXT
+                        shipped_time TEXT,
+                        shipment_date TEXT
                     )
                 ''')
                 cursor.execute(f"PRAGMA table_info({table})")
@@ -59,6 +60,8 @@ class GpSeriesDatabase:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipped_date TEXT")
                 if 'shipped_time' not in columns:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipped_time TEXT")
+                if 'shipment_date' not in columns:
+                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipment_date TEXT")
             conn.commit()
 
     def get_filtered(self, table_name, filter_type='available', sort_by='id', sort_order='desc'):
@@ -69,6 +72,7 @@ class GpSeriesDatabase:
             'expiry_date': 'expiry_date',
             'storage_temp': 'storage_temp',
             'palletization': 'palletization',
+            'pallets': 'pallets',
             'ul_status': 'ul_status',
             'sampling_done': 'sampling_done',
             'sap_writeoff_done': 'sap_writeoff_done',
@@ -179,7 +183,7 @@ class GpSeriesDatabase:
         except Exception as e:
             return False, f"Ошибка очистки: {str(e)}"
 
-    def ship_series(self, table_name, series_ids, user_name, current_time_str):
+    def ship_series(self, table_name, series_ids, user_name, current_time_str, shipment_date=None):
         if not series_ids:
             return False, "Не выбрано ни одной серии для отгрузки.", 0, 0
         try:
@@ -194,9 +198,9 @@ class GpSeriesDatabase:
 
                 cursor.execute(f"""
                     UPDATE {table_name} 
-                    SET shipped = 1, shipped_by = ?, shipped_date = ?, shipped_time = ?
+                    SET shipped = 1, shipped_by = ?, shipped_date = ?, shipped_time = ?, shipment_date = ?
                     WHERE id IN ({placeholders})
-                """, [user_name, date_part, time_part] + series_ids)
+                """, [user_name, date_part, time_part, shipment_date] + series_ids)
 
                 conn.commit()
                 return True, f"Успешно отгружено {len(series_ids)} серий ({total_pallets} паллет).", len(
@@ -352,7 +356,6 @@ class GpSeriesDatabase:
                 else:
                     pallets = 0
 
-                # Автоматическое определение статуса УЛ
                 auto_ul_status = 'На контроле'
                 if free_stock > 0 and qc_stock == 0:
                     auto_ul_status = 'Свободное использование'

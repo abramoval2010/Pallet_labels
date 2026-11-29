@@ -221,7 +221,6 @@ def save_ul_changes():
                 ul_status = change['ul_status']
                 data['ul_status'] = ul_status
 
-                # Перемещение остатков при смене статуса УЛ
                 if ul_status in ['Свободное использование', 'Блок']:
                     with gp_db.get_connection() as conn:
                         cursor = conn.cursor()
@@ -270,9 +269,26 @@ def ship():
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
 
     try:
-        series_ids = request.json.get('ids', [])
+        payload = request.json or {}
+        series_ids = payload.get('ids', [])
+        shipment_date = payload.get('shipment_date')
         if not series_ids:
             return jsonify({'success': False, 'error': 'Не выбрано ни одной серии'}), 400
+
+        # Серверная валидация даты отгрузки (на всякий случай, основная — в JS)
+        if shipment_date:
+            from datetime import datetime, timedelta
+            try:
+                d = datetime.strptime(shipment_date, '%Y-%m-%d').date()
+            except (ValueError, TypeError):
+                return jsonify({'success': False, 'error': 'Неверный формат даты отгрузки'}), 400
+            today = datetime.now().date()
+            if d < today:
+                return jsonify({'success': False, 'error': 'Дата отгрузки не может быть раньше текущей даты'}), 400
+            if d > today + timedelta(days=30):
+                return jsonify({'success': False, 'error': 'Дата отгрузки не может быть позже текущей даты + 30 дней'}), 400
+        else:
+            return jsonify({'success': False, 'error': 'Не указана дата отгрузки'}), 400
 
         settings_manager = current_app.config.get('settings_manager')
         is_training = settings_manager.get('gp_table_mode') == 'training'
@@ -285,13 +301,15 @@ def ship():
         current_time_str = settings_manager.get_now().strftime('%Y-%m-%d %H:%M:%S')
 
         gp_db = current_app.config.get('gp_series_db')
-        success, message, count, pallets = gp_db.ship_series(table_name, series_ids, user_name, current_time_str)
+        success, message, count, pallets = gp_db.ship_series(
+            table_name, series_ids, user_name, current_time_str, shipment_date
+        )
 
         if success:
             db_type = "учебной" if is_training else "рабочей"
             category = 'gp_training' if is_training else 'gp_working'
             db.log_action(session['user'], 'SHIP_GP_SERIES',
-                          f"Отгрузка ({db_type}): {user_name}, {count} серий, {pallets} паллет.",
+                          f"Отгрузка ({db_type}): {user_name}, {count} серий, {pallets} паллет, дата отгрузки {shipment_date}.",
                           category=category)
             return jsonify({'success': True, 'message': message})
         else:
@@ -338,7 +356,8 @@ def update_shipped(series_id):
                 'shipped': 0,
                 'shipped_by': None,
                 'shipped_date': None,
-                'shipped_time': None
+                'shipped_time': None,
+                'shipment_date': None
             })
 
         db = current_app.config.get('db')
@@ -418,6 +437,7 @@ def update_all(series_id):
             'sap_writeoff_done': 1 if request.form.get('sap_writeoff_done') else 0,
             'ul_status': request.form.get('ul_status'),
             'shipped': 1 if request.form.get('shipped') else 0,
+            'shipment_date': request.form.get('shipment_date') or None,
             'comments': request.form.get('comments')
         }
         gp_db = current_app.config.get('gp_series_db')
@@ -438,7 +458,8 @@ def return_to_warehouse(series_id):
         table_name = 'gp_series_training' if is_training else 'gp_series'
         gp_db = current_app.config.get('gp_series_db')
         gp_db.update_series(table_name, series_id,
-                            {'shipped': 0, 'shipped_by': None, 'shipped_date': None, 'shipped_time': None})
+                            {'shipped': 0, 'shipped_by': None, 'shipped_date': None, 'shipped_time': None,
+                             'shipment_date': None})
         return jsonify({'success': True})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500

@@ -96,6 +96,18 @@ tr.row-green { background-color: #a5d6a7 !important; }
 
 .top-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
+/* === ПОИСК СЕРИИ === */
+.search-series-box { display: flex; align-items: center; gap: 6px; }
+.search-series-box input {
+    padding: 6px 10px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 12px;
+    min-width: 220px;
+    transition: border-color 0.2s;
+}
+.search-series-box input:focus { outline: none; border-color: #2196f3; }
+
 /* === РЕСАЙЗ КОЛОНОК === */
 .th-resizer {
     position: absolute;
@@ -108,17 +120,21 @@ tr.row-green { background-color: #a5d6a7 !important; }
     z-index: 20;
 }
 .th-resizer:hover,
-.th-resizer.dragging {
-    background: rgba(255, 255, 255, 0.35);
+.th-resizer.dragging { background: rgba(255, 255, 255, 0.35); }
+body.col-resizing { cursor: col-resize !important; user-select: none !important; }
+body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* === МОДАЛКА ДАТЫ ОТГРУЗКИ === */
+.ship-date-modal-content { max-width: 420px; }
+.ship-date-modal-content h3 { color: #1a237e; margin-bottom: 15px; }
+.ship-date-modal-content label { display: block; font-weight: 500; margin-bottom: 6px; color: #333; font-size: 14px; }
+.ship-date-modal-content input[type="date"] {
+    width: 100%; padding: 10px; border: 2px solid #e0e0e0; border-radius: 8px;
+    font-size: 15px; box-sizing: border-box;
 }
-body.col-resizing {
-    cursor: col-resize !important;
-    user-select: none !important;
-}
-body.col-resizing * {
-    cursor: col-resize !important;
-    user-select: none !important;
-}
+.ship-date-modal-content input[type="date"]:focus { outline: none; border-color: #2196f3; }
+.ship-date-error { color: #f44336; font-size: 13px; margin-top: 8px; min-height: 18px; }
+.ship-date-actions { display: flex; gap: 10px; margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -164,6 +180,11 @@ body.col-resizing * {
             </button>
 
             <a href="/" class="btn btn-primary" style="font-size: 12px;">🏠 На главную</a>
+
+            <!-- Поиск серии -->
+            <div class="search-series-box">
+                <input type="text" id="seriesSearch" placeholder="🔎 Поиск серии (материал / наименование / партия)" oninput="filterSeriesTable()">
+            </div>
         </div>
     </h1>
 
@@ -212,7 +233,7 @@ body.col-resizing * {
         </a>
 
         {% if current_filter == 'can_ship' %}
-        <button type="button" class="btn ship-btn" onclick="shipSelected()" style="margin-left: auto;">🚀 Отгрузить</button>
+        <button type="button" class="btn ship-btn" onclick="openShipDateModal()" style="margin-left: auto;">🚀 Отгрузить</button>
         {% endif %}
     </div>
     {% endif %}
@@ -222,8 +243,12 @@ body.col-resizing * {
             <thead>
                 {% if current_filter == 'shipped' %}
                 <tr>
-                    <th class="col-material">Материал</th>
-                    <th class="col-name">Наименование</th>
+                    <th class="sortable col-material" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='product_code', sort_order=('asc' if current_sort_by == 'product_code' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Материал <span class="sort-icon">{{ '↑' if current_sort_by == 'product_code' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'product_code' else '↕') }}</span>
+                    </th>
+                    <th class="sortable col-name" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='name', sort_order=('asc' if current_sort_by == 'name' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Наименование <span class="sort-icon">{{ '↑' if current_sort_by == 'name' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'name' else '↕') }}</span>
+                    </th>
                     <th class="col-batch">Партия</th>
                     <th class="col-date">Дата изг.</th>
                     <th class="col-expiry">Срок хр.</th>
@@ -231,11 +256,14 @@ body.col-resizing * {
                     <th class="col-free">Своб. запас</th>
                     <th class="col-qc">На контр.</th>
                     <th class="col-block">Блок.</th>
-                    <th class="col-pallet">Палет</th>
+                    <th class="sortable col-pallet" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='pallets', sort_order=('asc' if current_sort_by == 'pallets' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Палет <span class="sort-icon">{{ '↑' if current_sort_by == 'pallets' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'pallets' else '↕') }}</span>
+                    </th>
                     <th class="col-ul">Статус УЛ</th>
                     <th class="col-ul">Статус отгрузки</th>
                     <th class="col-mid">ФИО мастера</th>
-                    <th class="col-date">Дата</th>
+                    <th class="col-date">Добавлено к отгрузке</th>
+                    <th class="col-date">Дата отгрузки</th>
                     <th class="col-comment">Комментарии</th>
                 </tr>
                 {% else %}
@@ -259,7 +287,7 @@ body.col-resizing * {
                     <th class="col-qc">На контр.</th>
                     <th class="col-block">Блок.</th>
                     {{ sort_header('Палетиз.', 'palletization', 'col-palletiz') }}
-                    <th class="col-pallet">Палет</th>
+                    {{ sort_header('Палет', 'pallets', 'col-pallet') }}
                     {{ sort_header('Отбор', 'sampling_done', 'col-sampling') }}
                     {{ sort_header('Списание SAP', 'sap_writeoff_done', 'col-sap') }}
                     {{ sort_header('Статус УЛ', 'ul_status', 'col-ul') }}
@@ -270,7 +298,7 @@ body.col-resizing * {
                 </tr>
                 {% endif %}
             </thead>
-            <tbody>
+            <tbody id="gpTableBody">
                 {% for item in series %}
                 {% set row_class = '' %}
                 {% if item.blocked_stock > 0 or item.ul_status == 'Блок' %}
@@ -281,7 +309,10 @@ body.col-resizing * {
                     {% set row_class = 'row-green' %}
                 {% endif %}
 
-                <tr class="{{ row_class }}" data-id="{{ item.id }}">
+                <tr class="{{ row_class }}" data-id="{{ item.id }}"
+                    data-product="{{ item.product_code }}"
+                    data-name="{{ item.name|lower }}"
+                    data-batch="{{ item.batch }}">
                     {% if current_filter == 'shipped' %}
                     <!-- Верстка для отгруженных -->
                     <td class="col-material">{{ item.product_code }}</td>
@@ -310,6 +341,7 @@ body.col-resizing * {
                     </td>
                     <td class="col-mid">{{ item.shipped_by or '-' }}</td>
                     <td class="col-date">{{ item.shipped_date or '-' }}</td>
+                    <td class="col-date">{{ item.shipment_date or '-' }}</td>
                     <td class="col-comment">
                         {% if user_rights == 'Администратор' %}
                             <input type="text" class="editable-input comment-input comment-input-admin" value="{{ item.comments or '' }}" data-id="{{ item.id }}" data-default="{{ item.comments or '' }}" placeholder="Нет комментария">
@@ -430,6 +462,7 @@ body.col-resizing * {
                     <option value="Блок">Блок</option>
                 </select>
             </div>
+            <div><label>Дата отгрузки (план)</label><input type="date" name="shipment_date" id="e_shipment_date" class="form-control"></div>
             <div><label>Влажность</label>
                 <select name="humidity" id="e_humidity" class="form-control">
                     <option value="0-65%">0-65%</option>
@@ -447,10 +480,23 @@ body.col-resizing * {
     </div>
 </div>
 
+<!-- Модальное окно выбора даты отгрузки -->
+<div class="modal" id="shipDateModal">
+    <div class="modal-content ship-date-modal-content">
+        <h3>🚀 На какую дату поставить отгрузку?</h3>
+        <label for="shipDateInput">Дата отгрузки</label>
+        <input type="date" id="shipDateInput">
+        <div class="ship-date-error" id="shipDateError"></div>
+        <div class="ship-date-actions">
+            <button type="button" class="btn btn-success" style="flex: 1;" onclick="confirmShipDate()">✅ Отгрузить</button>
+            <button type="button" class="btn btn-danger" style="flex: 1;" onclick="closeShipDateModal()">Отмена</button>
+        </div>
+    </div>
+</div>
+
 <script>
 // =========================================================================
 // РЕСАЙЗ КОЛОНОК МЫШКОЙ
-// Ширины хранятся в localStorage под ключом, зависящим от экрана.
 // =========================================================================
 (function() {
     const SCREEN_KEY = (
@@ -544,14 +590,12 @@ body.col-resizing * {
             saveWidths();
             if (didMove) {
                 suppressClick = true;
-                // Погасим следующий клик (чтобы не сработала сортировка по th)
                 setTimeout(() => { suppressClick = false; }, 0);
             }
         }
         resizingTh = null;
     }
 
-    // Гасим клик по th после ресайза (capture-фаза, чтобы поймать inline onclick)
     document.addEventListener('click', function(e) {
         if (suppressClick) {
             e.stopPropagation();
@@ -560,14 +604,11 @@ body.col-resizing * {
         }
     }, true);
 
-    // Восстановление ширин при загрузке
     const saved = loadWidths();
     if (saved) applyWidths(saved);
 
-    // Добавляем ручки после отрисовки
     ensureResizers();
 
-    // Сброс ширин
     window.resetColumnWidths = function() {
         try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
         getHeaders().forEach(th => {
@@ -576,6 +617,22 @@ body.col-resizing * {
         });
     };
 })();
+
+// =========================================================================
+// ПОИСК СЕРИИ (клиентская фильтрация по Материал / Наименование / Партия)
+// =========================================================================
+function filterSeriesTable() {
+    const q = (document.getElementById('seriesSearch').value || '').trim().toLowerCase();
+    const rows = document.querySelectorAll('#gpTableBody tr');
+    rows.forEach(tr => {
+        if (!q) { tr.style.display = ''; return; }
+        const product = (tr.dataset.product || '').toLowerCase();
+        const name = (tr.dataset.name || '').toLowerCase();
+        const batch = (tr.dataset.batch || '').toLowerCase();
+        const match = product.includes(q) || name.includes(q) || batch.includes(q);
+        tr.style.display = match ? '' : 'none';
+    });
+}
 
 // =========================================================================
 // ЛОГИКА ЭКРАНА
@@ -653,17 +710,95 @@ function updateStats() {
     if (warmInfo) { if (warmCount > 0) { warmInfo.classList.add('visible'); document.getElementById('warm-selected-count').textContent = warmCount; document.getElementById('warm-selected-pallets').textContent = warmPallets; } else warmInfo.classList.remove('visible'); }
     if (coldInfo) { if (coldCount > 0) { coldInfo.classList.add('visible'); document.getElementById('cold-selected-count').textContent = coldCount; document.getElementById('cold-selected-pallets').textContent = coldPallets; } else coldInfo.classList.remove('visible'); }
 }
-async function shipSelected() {
+
+// --- Модалка выбора даты отгрузки ---
+function openShipDateModal() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
     if (checkboxes.length === 0) { alert('Не выбрано ни одной серии для отгрузки.'); return; }
-    if (!confirm(`Отгрузить ${checkboxes.length} выбранных серий?`)) return;
+    const modal = document.getElementById('shipDateModal');
+    const input = document.getElementById('shipDateInput');
+    const err = document.getElementById('shipDateError');
+    err.textContent = '';
+    // Дефолт — сегодня (системная дата компьютера)
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    input.value = `${yyyy}-${mm}-${dd}`;
+    modal.classList.add('active');
+    setTimeout(() => input.focus(), 50);
+}
+
+function closeShipDateModal() {
+    document.getElementById('shipDateModal').classList.remove('active');
+}
+
+function validateShipDate(value) {
+    if (!value) return 'Выберите дату отгрузки.';
+    // Парсим как локальную дату (не UTC), чтобы сравнение шло с системной датой компьютера
+    const parts = value.split('-').map(Number);
+    if (parts.length !== 3) return 'Неверный формат даты.';
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    d.setHours(0, 0, 0, 0);
+    if (isNaN(d.getTime())) return 'Неверная дата.';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const maxDate = new Date(today);
+    maxDate.setDate(maxDate.getDate() + 30);
+    if (d < today) return 'Дата отгрузки не может быть раньше текущей даты.';
+    if (d > maxDate) return 'Дата отгрузки не может быть позже текущей даты + 30 дней.';
+    return null;
+}
+
+async function confirmShipDate() {
+    const input = document.getElementById('shipDateInput');
+    const err = document.getElementById('shipDateError');
+    const value = input.value;
+    const errorMsg = validateShipDate(value);
+    if (errorMsg) { err.textContent = errorMsg; return; }
+    err.textContent = '';
+
+    const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
+    if (checkboxes.length === 0) {
+        closeShipDateModal();
+        alert('Не выбрано ни одной серии для отгрузки.');
+        return;
+    }
+    if (!confirm(`Отгрузить ${checkboxes.length} выбранных серий на дату ${value}?`)) return;
+
     const ids = Array.from(checkboxes).map(cb => parseInt(cb.dataset.id));
     try {
-        const res = await fetch('/gp/ship', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: ids }) });
+        const res = await fetch('/gp/ship', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: ids, shipment_date: value })
+        });
         const data = await res.json();
-        if (data.success) { alert(data.message); window.location.reload(); } else alert('Ошибка: ' + data.error);
-    } catch (e) { alert('Ошибка сети при отгрузке'); }
+        if (data.success) {
+            closeShipDateModal();
+            alert(data.message);
+            window.location.reload();
+        } else {
+            err.textContent = data.error || 'Ошибка отгрузки';
+        }
+    } catch (e) {
+        err.textContent = 'Ошибка сети при отгрузке';
+    }
 }
+
+// Закрытие модалки по клику на фон
+document.getElementById('shipDateModal').addEventListener('click', function(e) {
+    if (e.target === this) closeShipDateModal();
+});
+
+// Валидация "на лету" при изменении даты
+document.getElementById('shipDateInput').addEventListener('change', function() {
+    const err = document.getElementById('shipDateError');
+    const errorMsg = validateShipDate(this.value);
+    err.textContent = errorMsg || '';
+});
+
+// --- Остальная логика ---
 document.querySelectorAll('.pallet-input').forEach(input => {
     input.addEventListener('change', async function() {
         const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
@@ -684,7 +819,6 @@ document.querySelectorAll('.pallet-input').forEach(input => {
     });
 });
 
-// --- Комментарии Уполномоченного лица: только накопление, без AJAX ---
 document.querySelectorAll('.comment-input-ul').forEach(input => {
     input.addEventListener('change', function() {
         if (this.value.trim() !== this.dataset.default) this.style.fontWeight = 'bold';
@@ -693,7 +827,6 @@ document.querySelectorAll('.comment-input-ul').forEach(input => {
     });
 });
 
-// --- Комментарии Администратора на экране отгруженных: мгновенный AJAX ---
 document.querySelectorAll('.comment-input-admin').forEach(input => {
     input.addEventListener('change', async function() {
         const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
@@ -727,6 +860,7 @@ window.editFullRow = function(item) {
     document.getElementById('e_sap_writeoff_done').checked = item.sap_writeoff_done === 1; document.getElementById('e_shipped').checked = item.shipped === 1;
     document.getElementById('e_ul_status').value = item.ul_status; document.getElementById('e_storage_temp').value = item.storage_temp;
     document.getElementById('e_humidity').value = item.humidity; document.getElementById('e_comments').value = item.comments || '';
+    document.getElementById('e_shipment_date').value = item.shipment_date || '';
 };
 window.closeModal = function() { document.getElementById('editModal').style.display = 'none'; };
 document.getElementById('editForm').addEventListener('submit', async function(e) {
