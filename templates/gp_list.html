@@ -135,6 +135,28 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
 .ship-date-modal-content input[type="date"]:focus { outline: none; border-color: #2196f3; }
 .ship-date-error { color: #f44336; font-size: 13px; margin-top: 8px; min-height: 18px; }
 .ship-date-actions { display: flex; gap: 10px; margin-top: 18px; }
+
+/* === ИНФО-МОДАЛКА ОБ ОТГРУЗКЕ === */
+.ship-info-modal-content { max-width: 900px; width: 92%; max-height: 90vh; display: flex; flex-direction: column; }
+.ship-info-modal-content h3 { color: #1a237e; margin-bottom: 12px; }
+.ship-info-text {
+    width: 100%;
+    flex: 1;
+    min-height: 320px;
+    max-height: 60vh;
+    padding: 12px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    resize: vertical;
+    box-sizing: border-box;
+    background: #fafafa;
+    white-space: pre;
+    overflow: auto;
+}
+.ship-info-actions { display: flex; gap: 10px; margin-top: 15px; }
 </style>
 </head>
 <body>
@@ -494,6 +516,18 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
     </div>
 </div>
 
+<!-- Информационное окно об отгрузке -->
+<div class="modal" id="shipInfoModal">
+    <div class="modal-content ship-info-modal-content">
+        <h3>📦 Информация об отгрузке</h3>
+        <textarea id="shipInfoText" class="ship-info-text" readonly></textarea>
+        <div class="ship-info-actions">
+            <button type="button" class="btn btn-success" style="flex: 1;" onclick="copyShipInfo()">📋 Скопировать в буфер</button>
+            <button type="button" class="btn btn-primary" style="flex: 1;" onclick="closeShipInfo()">✅ OK</button>
+        </div>
+    </div>
+</div>
+
 <script>
 // =========================================================================
 // РЕСАЙЗ КОЛОНОК МЫШКОЙ
@@ -712,20 +746,14 @@ function updateStats() {
 }
 
 // --- Модалка выбора даты отгрузки ---
-// Возвращает дефолтную дату отгрузки по системной дате компьютера:
-//   Пн–Чт -> сегодня + 1 день
-//   Пт–Вс -> ближайший понедельник
 function getDefaultShipmentDate() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const day = today.getDay(); // 0=Вс, 1=Пн, ... 6=Сб
     const result = new Date(today);
     if (day >= 1 && day <= 4) {
-        // Понедельник–Четверг: +1 день
         result.setDate(result.getDate() + 1);
     } else {
-        // Пятница, суббота, воскресенье: ближайший понедельник
-        // Пт(5): +3, Сб(6): +2, Вс(0): +1
         const offset = (8 - day) % 7;
         result.setDate(result.getDate() + offset);
     }
@@ -746,7 +774,6 @@ function openShipDateModal() {
     const input = document.getElementById('shipDateInput');
     const err = document.getElementById('shipDateError');
     err.textContent = '';
-    // Дефолт — рассчитанная дата отгрузки (системная дата компьютера)
     const defaultDate = getDefaultShipmentDate();
     input.value = formatDateForInput(defaultDate);
     modal.classList.add('active');
@@ -799,8 +826,8 @@ async function confirmShipDate() {
         const data = await res.json();
         if (data.success) {
             closeShipDateModal();
-            alert(data.message);
-            window.location.reload();
+            // Показываем информационное окно с текстом сообщения
+            openShipInfoModal(data.info_text || data.message || '');
         } else {
             err.textContent = data.error || 'Ошибка отгрузки';
         }
@@ -809,7 +836,49 @@ async function confirmShipDate() {
     }
 }
 
-// Закрытие модалки по клику на фон
+// --- Информационное окно об отгрузке ---
+let _shipInfoReloadOnClose = true;
+
+function openShipInfoModal(text) {
+    const modal = document.getElementById('shipInfoModal');
+    const ta = document.getElementById('shipInfoText');
+    ta.value = text || '';
+    modal.classList.add('active');
+    _shipInfoReloadOnClose = true;
+    setTimeout(() => ta.focus(), 50);
+}
+
+function copyShipInfo() {
+    const ta = document.getElementById('shipInfoText');
+    const text = ta.value || '';
+    const done = () => {
+        const btn = document.querySelector('#shipInfoModal .btn-success');
+        if (btn) {
+            const original = btn.textContent;
+            btn.textContent = '✅ Скопировано';
+            setTimeout(() => { btn.textContent = original; }, 1500);
+        }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => {
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (e) { alert('Не удалось скопировать. Выделите текст вручную и нажмите Ctrl+C.'); }
+        });
+    } else {
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (e) { alert('Не удалось скопировать. Выделите текст вручную и нажмите Ctrl+C.'); }
+    }
+}
+
+function closeShipInfo() {
+    document.getElementById('shipInfoModal').classList.remove('active');
+    if (_shipInfoReloadOnClose) {
+        _shipInfoReloadOnClose = false;
+        window.location.reload();
+    }
+}
+
+// Закрытие модалки даты по клику на фон
 document.getElementById('shipDateModal').addEventListener('click', function(e) {
     if (e.target === this) closeShipDateModal();
 });

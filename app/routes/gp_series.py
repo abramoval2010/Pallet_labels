@@ -1,9 +1,11 @@
 # app/routes/gp_series.py
 import os
 import tempfile
+from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify
 from werkzeug.utils import secure_filename
 from app.utils.decorators import login_required
+from app.services.shipment_info import build_shipment_info_text
 
 # Создаем Blueprint (этой строки не хватало)
 gp_series_bp = Blueprint('gp_series', __name__)
@@ -275,9 +277,8 @@ def ship():
         if not series_ids:
             return jsonify({'success': False, 'error': 'Не выбрано ни одной серии'}), 400
 
-        # Серверная валидация даты отгрузки (на всякий случай, основная — в JS)
+        # Серверная валидация даты отгрузки (основная — в JS)
         if shipment_date:
-            from datetime import datetime, timedelta
             try:
                 d = datetime.strptime(shipment_date, '%Y-%m-%d').date()
             except (ValueError, TypeError):
@@ -301,6 +302,15 @@ def ship():
         current_time_str = settings_manager.get_now().strftime('%Y-%m-%d %H:%M:%S')
 
         gp_db = current_app.config.get('gp_series_db')
+
+        # Снимок серий ДО отгрузки — для сборки информационного текста
+        series_snapshot = []
+        with gp_db.get_connection() as conn:
+            cursor = conn.cursor()
+            placeholders = ','.join('?' for _ in series_ids)
+            cursor.execute(f"SELECT * FROM {table_name} WHERE id IN ({placeholders})", series_ids)
+            series_snapshot = [dict(row) for row in cursor.fetchall()]
+
         success, message, count, pallets = gp_db.ship_series(
             table_name, series_ids, user_name, current_time_str, shipment_date
         )
@@ -311,7 +321,12 @@ def ship():
             db.log_action(session['user'], 'SHIP_GP_SERIES',
                           f"Отгрузка ({db_type}): {user_name}, {count} серий, {pallets} паллет, дата отгрузки {shipment_date}.",
                           category=category)
-            return jsonify({'success': True, 'message': message})
+
+            # Текст сообщения об отгрузке (для информационного окна)
+            shipment_date_display = datetime.strptime(shipment_date, '%Y-%m-%d').strftime('%d.%m.%Y')
+            info_text = build_shipment_info_text(series_snapshot, shipment_date_display)
+
+            return jsonify({'success': True, 'message': message, 'info_text': info_text})
         else:
             return jsonify({'success': False, 'error': message}), 400
     except Exception as e:
