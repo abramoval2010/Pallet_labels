@@ -107,7 +107,6 @@ h1 { color: #1a237e; margin-bottom: 10px; display: flex; align-items: center; ga
 </form>
 </div>
 
-<!-- НОВОЕ: Управление временем -->
 <div class="settings-section" style="border-left-color: #607d8b;">
 <h2><span class="icon">⏰</span>Управление временем (Часовой пояс)</h2>
 <div class="desc">Настройка смещения времени от UTC для корректного отображения дат в журналах и при отгрузке</div>
@@ -222,6 +221,19 @@ h1 { color: #1a237e; margin-bottom: 10px; display: flex; align-items: center; ga
         <input type="hidden" name="action" value="copy_transport_db">
         <button type="submit" class="btn btn-danger">📋 Сформировать учебную базу на основе рабочей</button>
     </form>
+
+    <!-- П.2: Очистка журнала аудита Учебной базы -->
+    <div style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #ddd;">
+        <h3 style="color: #f44336; font-size: 16px; margin-bottom: 10px;">🧹 Очистить журнал аудита Учебной базы</h3>
+        <p style="font-size: 13px; color: #666; margin-bottom: 10px;">
+            Полностью удаляет все записи из Журнала аудита категории «ГП (Учебная база)».
+            Действие необратимо.
+        </p>
+        <form method="POST" onsubmit="return confirm('Вы уверены? Все логи Учебной базы будут безвозвратно удалены!');">
+            <input type="hidden" name="action" value="clear_audit_training">
+            <button type="submit" class="btn btn-danger">🗑️ Очистить журнал аудита Учебной базы</button>
+        </form>
+    </div>
 </div>
 {% endif %}
 

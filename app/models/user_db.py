@@ -358,3 +358,19 @@ class UserDatabase:
                 return True, "Запись удалена"
         except Exception as e:
             return False, f"Ошибка при удалении записи: {str(e)}"
+
+    def clear_audit_log_by_category(self, category='gp_training'):
+        """
+        Полностью удаляет все записи audit_log указанной категории.
+        Возвращает (success, message, deleted_count).
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute("SELECT COUNT(*) FROM audit_log WHERE category = ?", (category,))
+                count = cursor.fetchone()[0]
+                cursor.execute("DELETE FROM audit_log WHERE category = ?", (category,))
+                conn.commit()
+                return True, f"Удалено записей: {count}", count
+        except Exception as e:
+            return False, f"Ошибка при очистке журнала: {str(e)}", 0

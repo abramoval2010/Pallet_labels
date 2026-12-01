@@ -63,7 +63,6 @@ class GpSeriesDatabase:
                 if 'shipment_date' not in columns:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipment_date TEXT")
 
-                # Оздоровление: если в pallets/palletization попал текст — обнуляем
                 cursor.execute(
                     f"UPDATE {table} SET pallets = 0 WHERE typeof(pallets) = 'text' AND pallets NOT GLOB '*[0-9]*'")
                 cursor.execute(
@@ -98,11 +97,17 @@ class GpSeriesDatabase:
                     ORDER BY {sort_column} {order}
                 """)
             elif filter_type == 'ul_pending':
+                # Исправлено: (Статус УЛ = 'Блок') ИЛИ (Статус УЛ = 'На контроле' И Отбор = 1 И Списание SAP = 1)
                 cursor.execute(f"""
                     SELECT * FROM {table_name} 
-                    WHERE (ul_status = 'На контроле' OR ul_status = 'Блок')
-                      AND sampling_done = 1 
-                      AND sap_writeoff_done = 1
+                    WHERE (
+                        ul_status = 'Блок'
+                        OR (
+                            ul_status = 'На контроле' 
+                            AND sampling_done = 1 
+                            AND sap_writeoff_done = 1
+                        )
+                    )
                     ORDER BY {sort_column} {order}
                 """)
             elif filter_type == 'can_ship':
@@ -127,7 +132,8 @@ class GpSeriesDatabase:
             if filter_type == 'qc_pending':
                 where_clause = "AND ul_status = 'На контроле' AND (sampling_done = 0 OR sap_writeoff_done = 0)"
             elif filter_type == 'ul_pending':
-                where_clause = "AND (ul_status = 'На контроле' OR ul_status = 'Блок') AND sampling_done = 1 AND sap_writeoff_done = 1"
+                # Исправлено: та же формула, что и в get_filtered
+                where_clause = "AND (ul_status = 'Блок' OR (ul_status = 'На контроле' AND sampling_done = 1 AND sap_writeoff_done = 1))"
             elif filter_type == 'can_ship':
                 where_clause = "AND ul_status IN ('Ограниченное использование', 'Свободное использование')"
             elif filter_type == 'shipped':
@@ -362,7 +368,7 @@ class GpSeriesDatabase:
                 else:
                     pallets = 0
 
-                # П.1 (исправлено): если СВОБОДНЫЙ остаток > 0 — Отбор и Списание SAP = True
+                # Если свободный остаток > 0 — Отбор и Списание SAP = True
                 auto_sampling = 1 if free_stock > 0 else 0
                 auto_sap_writeoff = 1 if free_stock > 0 else 0
 

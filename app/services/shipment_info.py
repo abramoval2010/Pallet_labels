@@ -81,6 +81,7 @@ def _rows_for(series_subset):
     return out
 
 
+# Дни недели в винительном падеже для фразы «В <день>, <дата>, отгружаем...»
 _WEEKDAYS_ACCUSATIVE = {
     0: 'понедельник',
     1: 'вторник',
@@ -93,9 +94,10 @@ _WEEKDAYS_ACCUSATIVE = {
 
 
 def _date_with_weekday(dt):
+    """Формирует '<день_недели>, <ДД.ММ.ГГГГ>' (без предлога «в»)."""
     wd = _WEEKDAYS_ACCUSATIVE.get(dt.weekday(), '')
     date_str = dt.strftime('%d.%m.%Y')
-    return f'в {wd}, {date_str}'
+    return f'{wd}, {date_str}'
 
 
 def build_shipment_info_text(series_list, shipment_date_display, shipment_date_obj=None):
@@ -110,9 +112,10 @@ def build_shipment_info_text(series_list, shipment_date_display, shipment_date_o
 
     lines = ['Коллеги, добрый день.']
     if shipment_date_obj is not None:
-        lines.append(f'В {_date_with_weekday(shipment_date_obj)} отгружаем следующую продукцию:')
+        # П.5: «В четверг, 03.12.2026, отгружаем следующую продукцию:»
+        lines.append(f'В {_date_with_weekday(shipment_date_obj)}, отгружаем следующую продукцию:')
     else:
-        lines.append(f'{shipment_date_display} отгружаем следующую продукцию:')
+        lines.append(f'{shipment_date_display}, отгружаем следующую продукцию:')
 
     if free_warm or free_cold:
         lines.append('')

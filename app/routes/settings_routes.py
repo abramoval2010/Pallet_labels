@@ -75,6 +75,23 @@ def settings_page():
                     flash('Учебная база данных успешно перезаписана данными из рабочей', 'success')
                 return redirect(url_for('settings.settings_page'))
 
+            # П.2: Очистка журнала аудита Учебной базы
+            if action == 'clear_audit_training':
+                if session.get('user_rights') == 'Администратор':
+                    db = current_app.config.get('db')
+                    success, message, count = db.clear_audit_log_by_category('gp_training')
+                    if success:
+                        flash(f'Журнал аудита Учебной базы очищен. {message}', 'success')
+                        # Логируем само действие уже после очистки (в категорию gp_training)
+                        db.log_action(session['user'], 'CLEAR_AUDIT_TRAINING',
+                                      f"Очистка журнала аудита Учебной базы. Удалено записей: {count}",
+                                      category='gp_training')
+                    else:
+                        flash(message, 'danger')
+                else:
+                    flash('Доступ запрещён.', 'danger')
+                return redirect(url_for('settings.settings_page'))
+
             selected_path = request.form.get('selected_path')
             if selected_path:
                 settings_manager.set('save_path', selected_path)

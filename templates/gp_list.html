@@ -108,6 +108,19 @@ tr.row-green { background-color: #a5d6a7 !important; }
 }
 .search-series-box input:focus { outline: none; border-color: #2196f3; }
 
+/* === П.3: СЕЛЕКТ «Перевести все серии в» === */
+.bulk-ul-box { display: flex; align-items: center; gap: 8px; }
+.bulk-ul-box label { font-size: 12px; color: #333; font-weight: 500; white-space: nowrap; }
+.bulk-ul-box select {
+    padding: 6px 10px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 12px;
+    background: white;
+    cursor: pointer;
+}
+.bulk-ul-box select:focus { outline: none; border-color: #2196f3; }
+
 /* === РЕСАЙЗ КОЛОНОК === */
 .th-resizer {
     position: absolute;
@@ -192,6 +205,15 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             {% endif %}
 
             {% if session.user_rights == 'Уполномоченное лицо' %}
+            <!-- П.3: массовый перевод всех серий (кроме «Блок») -->
+            <div class="bulk-ul-box">
+                <label for="bulkUlSelect">Перевести все серии в:</label>
+                <select id="bulkUlSelect" onchange="applyBulkUlStatus(this.value)">
+                    <option value="">— выберите —</option>
+                    <option value="Ограниченное использование">Ограниченное использование</option>
+                    <option value="Свободное использование">Свободное использование</option>
+                </select>
+            </div>
             <button type="button" class="btn btn-success" style="font-size: 14px;" onclick="saveUlChanges()">
                 💾 Записать выбор
             </button>
@@ -255,6 +277,8 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         </a>
 
         {% if current_filter == 'can_ship' %}
+        <!-- П.4: Выбрать все / Отменить все -->
+        <button type="button" id="selectAllBtn" class="btn btn-secondary" style="font-size: 12px;" onclick="toggleSelectAll()">☑️ Выбрать все</button>
         <button type="button" class="btn ship-btn" onclick="openShipDateModal()" style="margin-left: auto;">🚀 Отгрузить</button>
         {% endif %}
     </div>
@@ -334,7 +358,8 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                 <tr class="{{ row_class }}" data-id="{{ item.id }}"
                     data-product="{{ item.product_code }}"
                     data-name="{{ item.name|lower }}"
-                    data-batch="{{ item.batch }}">
+                    data-batch="{{ item.batch }}"
+                    data-ul-status="{{ item.ul_status }}">
                     {% if current_filter == 'shipped' %}
                     <!-- Верстка для отгруженных -->
                     <td class="col-material">{{ item.product_code }}</td>
@@ -672,6 +697,18 @@ function filterSeriesTable() {
 // ЛОГИКА ЭКРАНА
 // =========================================================================
 
+// --- П.4: Выбрать все / Отменить все ---
+function toggleSelectAll() {
+    const btn = document.getElementById('selectAllBtn');
+    if (!btn) return;
+    const checkboxes = document.querySelectorAll('.ship-checkbox');
+    const anyUnchecked = Array.from(checkboxes).some(cb => !cb.checked);
+    // Если есть хотя бы один непроверенный — проверяем все; иначе снимаем все
+    checkboxes.forEach(cb => { cb.checked = anyUnchecked; });
+    btn.textContent = anyUnchecked ? '☐ Отменить все' : '☑️ Выбрать все';
+    updateStats();
+}
+
 // --- Логика для Контрольного мастера ---
 let pendingChanges = {};
 function toggleQcCell(el) {
@@ -729,6 +766,32 @@ function saveUlChanges() {
     fetch('/gp/save_ul_changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: changesArray }) })
     .then(res => res.json()).then(data => { if (data.success) window.location.reload(); else alert('Ошибка: ' + data.error); })
     .catch(e => alert('Ошибка сети при сохранении'));
+}
+
+// --- П.3: массовый перевод всех серий (кроме «Блок») ---
+function applyBulkUlStatus(newStatus) {
+    if (!newStatus) return;
+    const selects = document.querySelectorAll('.ul-select');
+    let changedCount = 0;
+    selects.forEach(sel => {
+        const row = sel.closest('tr');
+        const currentUl = row ? (row.dataset.ulStatus || '') : '';
+        // Не трогаем серии со статусом «Блок»
+        if (currentUl === 'Блок') return;
+        if (sel.value !== newStatus) {
+            sel.value = newStatus;
+            sel.classList.add('changed');
+            pendingUlChanges[sel.dataset.id] = newStatus;
+            changedCount++;
+        }
+    });
+    // Сбрасываем сам селект обратно на «— выберите —»
+    const bulkSelect = document.getElementById('bulkUlSelect');
+    if (bulkSelect) bulkSelect.value = '';
+    if (changedCount > 0) {
+        // Небольшое информационное сообщение
+        console.log(`Переведено серий: ${changedCount}. Нажмите «Записать выбор» для сохранения.`);
+    }
 }
 
 // --- Логика для общих ролей ---
@@ -826,7 +889,6 @@ async function confirmShipDate() {
         const data = await res.json();
         if (data.success) {
             closeShipDateModal();
-            // Показываем информационное окно с текстом сообщения
             openShipInfoModal(data.info_text || data.message || '');
         } else {
             err.textContent = data.error || 'Ошибка отгрузки';
