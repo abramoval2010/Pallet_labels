@@ -12,7 +12,7 @@ h1 { color: #1a237e; display: flex; align-items: center; gap: 10px; }
 .subtitle { color: #666; margin-bottom: 20px; }
 table { width: 100%; border-collapse: collapse; margin: 15px 0; font-size: 14px; table-layout: fixed; }
 th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #e0e0e0; overflow: hidden; text-overflow: ellipsis; }
-th { background: #1a237e; color: white; position: sticky; top: 0; z-index: 10; cursor: pointer; user-select: none; white-space: nowrap; }
+th { background: #1a237e; color: white; position: sticky; top: 0; z-index: 10; cursor: pointer; user-select: none; white-space: nowrap; position: sticky; }
 th:hover { background: #283593; }
 th .sort-icon { display: inline-block; margin-left: 5px; font-size: 12px; }
 tr:hover { background: #f5f5f5; }
@@ -46,14 +46,30 @@ tr:hover { background: #f5f5f5; }
 .form-group input, .form-group select { width: 100%; padding: 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; box-sizing: border-box; }
 .form-group input:focus, .form-group select:focus { outline: none; border-color: #00897b; }
 
-/* ИЗМЕНЕНИЕ ШИРИНЫ КОЛОНОК */
+/* === ШИРИНЫ КОЛОНОК (П.2, исправлено) === */
 .col-sap { width: 80px; }
-.col-name { width: auto; min-width: 300px; } /* максимально возможная */
-.col-palletization { width: 60px; }
-.col-box { width: 60px; }
+.col-name { width: 323px; } /* было 380px, -15% */
+.col-palletization { width: 64px; } /* было 36px, +28px пропорционально */
+.col-box { width: 64px; } /* было 36px, +28px пропорционально */
 .col-temp { width: 90px; }
 .col-humidity { width: 90px; }
-.col-action { width: 80px; }
+.col-action { width: 48px; }
+
+/* === РЕСАЙЗ КОЛОНОК === */
+.th-resizer {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    user-select: none;
+    z-index: 20;
+}
+.th-resizer:hover,
+.th-resizer.dragging { background: rgba(255, 255, 255, 0.35); }
+body.col-resizing { cursor: col-resize !important; user-select: none !important; }
+body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 @media (max-width: 768px) {
     .container { padding: 20px; }
@@ -109,16 +125,16 @@ tr:hover { background: #f5f5f5; }
 
     <form id="materialsForm" method="POST" action="/materials/update">
         <div class="table-wrapper">
-            <table>
+            <table id="materialsTable">
                 <thead>
                     <tr>
-                        <th onclick="sortTable('sap_code')" style="min-width: 80px;">SAP код <span class="sort-icon" id="sort-sap_code">↕</span></th>
-                        <th onclick="sortTable('material_name')" style="min-width: 300px;">Наименование <span class="sort-icon" id="sort-material_name">↕</span></th>
-                        <th onclick="sortTable('palletization')" style="min-width: 60px;">Палетизация <span class="sort-icon" id="sort-palletization">↕</span></th>
-                        <th onclick="sortTable('box_quantity')" style="min-width: 60px;">Вложение в короб <span class="sort-icon" id="sort-box_quantity">↕</span></th>
-                        <th style="min-width: 90px;">Темп. хранения</th>
-                        <th style="min-width: 90px;">Влажность</th>
-                        <th style="min-width: 80px;">Действие</th>
+                        <th class="col-sap" onclick="sortTable('sap_code')">SAP код <span class="sort-icon" id="sort-sap_code">↕</span></th>
+                        <th class="col-name" onclick="sortTable('material_name')">Наименование <span class="sort-icon" id="sort-material_name">↕</span></th>
+                        <th class="col-palletization" onclick="sortTable('palletization')">Палетизация <span class="sort-icon" id="sort-palletization">↕</span></th>
+                        <th class="col-box" onclick="sortTable('box_quantity')">Вложение в короб <span class="sort-icon" id="sort-box_quantity">↕</span></th>
+                        <th class="col-temp">Темп. хранения</th>
+                        <th class="col-humidity">Влажность</th>
+                        <th class="col-action">Действие</th>
                     </tr>
                 </thead>
                 <tbody id="tableBody">
@@ -209,7 +225,125 @@ tr:hover { background: #f5f5f5; }
 </div>
 
 <script>
-// (скрипт без изменений из предыдущей версии)
+// =========================================================================
+// РЕСАЙЗ КОЛОНОК (materials.html)
+// =========================================================================
+(function() {
+    const STORAGE_KEY = 'materialsColWidths';
+    const table = document.getElementById('materialsTable');
+    if (!table) return;
+
+    function getHeaders() {
+        return Array.from(table.querySelectorAll('thead th'));
+    }
+
+    function applyWidths(widths) {
+        const ths = getHeaders();
+        ths.forEach((th, idx) => {
+            const w = widths[idx];
+            if (typeof w === 'number' && w > 10) {
+                th.style.width = w + 'px';
+                th.style.minWidth = w + 'px';
+            }
+        });
+    }
+
+    function saveWidths() {
+        const ths = getHeaders();
+        const widths = ths.map(th => Math.round(th.getBoundingClientRect().width));
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(widths)); } catch(e) {}
+    }
+
+    function loadWidths() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            const arr = JSON.parse(raw);
+            return Array.isArray(arr) ? arr : null;
+        } catch(e) { return null; }
+    }
+
+    function ensureResizers() {
+        getHeaders().forEach(th => {
+            if (th.querySelector('.th-resizer')) return;
+            const r = document.createElement('div');
+            r.className = 'th-resizer';
+            r.addEventListener('mousedown', startResize);
+            r.addEventListener('click', e => e.stopPropagation());
+            th.appendChild(r);
+        });
+    }
+
+    let resizingTh = null;
+    let startX = 0;
+    let startWidth = 0;
+    let didMove = false;
+    let suppressClick = false;
+
+    function startResize(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        resizingTh = e.currentTarget.parentElement;
+        startX = e.pageX;
+        startWidth = resizingTh.getBoundingClientRect().width;
+        didMove = false;
+        e.currentTarget.classList.add('dragging');
+        document.body.classList.add('col-resizing');
+
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    }
+
+    function onMove(e) {
+        if (!resizingTh) return;
+        const dx = e.pageX - startX;
+        if (Math.abs(dx) > 2) didMove = true;
+        const newWidth = Math.max(30, startWidth + dx);
+        resizingTh.style.width = newWidth + 'px';
+        resizingTh.style.minWidth = newWidth + 'px';
+    }
+
+    function onUp(e) {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.body.classList.remove('col-resizing');
+        const resizer = resizingTh ? resizingTh.querySelector('.th-resizer') : null;
+        if (resizer) resizer.classList.remove('dragging');
+        if (resizingTh) {
+            saveWidths();
+            if (didMove) {
+                suppressClick = true;
+                setTimeout(() => { suppressClick = false; }, 0);
+            }
+        }
+        resizingTh = null;
+    }
+
+    document.addEventListener('click', function(e) {
+        if (suppressClick) {
+            e.stopPropagation();
+            e.preventDefault();
+            suppressClick = false;
+        }
+    }, true);
+
+    const saved = loadWidths();
+    if (saved) applyWidths(saved);
+
+    ensureResizers();
+
+    window.resetColumnWidths = function() {
+        try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+        getHeaders().forEach(th => {
+            th.style.width = '';
+            th.style.minWidth = '';
+        });
+    };
+})();
+
+// =========================================================================
+// ЛОГИКА СТРАНИЦЫ (без изменений)
+// =========================================================================
 let originalData = [];
 let currentSortColumn = null;
 let currentSortOrder = 'asc';

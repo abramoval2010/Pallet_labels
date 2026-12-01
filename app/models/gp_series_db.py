@@ -62,6 +62,12 @@ class GpSeriesDatabase:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipped_time TEXT")
                 if 'shipment_date' not in columns:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipment_date TEXT")
+
+                # Оздоровление: если в pallets/palletization попал текст — обнуляем
+                cursor.execute(
+                    f"UPDATE {table} SET pallets = 0 WHERE typeof(pallets) = 'text' AND pallets NOT GLOB '*[0-9]*'")
+                cursor.execute(
+                    f"UPDATE {table} SET palletization = 0 WHERE typeof(palletization) = 'text' AND palletization NOT GLOB '*[0-9]*'")
             conn.commit()
 
     def get_filtered(self, table_name, filter_type='available', sort_by='id', sort_order='desc'):
@@ -356,6 +362,10 @@ class GpSeriesDatabase:
                 else:
                     pallets = 0
 
+                # П.1 (исправлено): если СВОБОДНЫЙ остаток > 0 — Отбор и Списание SAP = True
+                auto_sampling = 1 if free_stock > 0 else 0
+                auto_sap_writeoff = 1 if free_stock > 0 else 0
+
                 auto_ul_status = 'На контроле'
                 if free_stock > 0 and qc_stock == 0:
                     auto_ul_status = 'Свободное использование'
@@ -373,7 +383,9 @@ class GpSeriesDatabase:
                         'humidity': hum,
                         'palletization': palletization,
                         'pallets': pallets,
-                        'ul_status': auto_ul_status
+                        'ul_status': auto_ul_status,
+                        'sampling_done': auto_sampling,
+                        'sap_writeoff_done': auto_sap_writeoff
                     }
                     self.update_series(table_name, existing['id'], update_data)
                     updated_count += 1
@@ -385,9 +397,9 @@ class GpSeriesDatabase:
                                 manufacture_date, product_code, batch, name, storage_temp, humidity,
                                 qc_stock, free_stock, blocked_stock, expiry_date, palletization, pallets,
                                 sampling_done, sap_writeoff_done, ul_status, shipped, comments
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, '')
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '')
                         ''', (manuf_date, product_code, batch, name, temp, hum, qc_stock, free_stock, blocked_stock,
-                              expiry_date, palletization, pallets, auto_ul_status))
+                              expiry_date, palletization, pallets, auto_sampling, auto_sap_writeoff, auto_ul_status))
                         conn.commit()
                         imported_count += 1
 

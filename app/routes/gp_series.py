@@ -323,8 +323,9 @@ def ship():
                           category=category)
 
             # Текст сообщения об отгрузке (для информационного окна)
-            shipment_date_display = datetime.strptime(shipment_date, '%Y-%m-%d').strftime('%d.%m.%Y')
-            info_text = build_shipment_info_text(series_snapshot, shipment_date_display)
+            shipment_dt = datetime.strptime(shipment_date, '%Y-%m-%d')
+            shipment_date_display = shipment_dt.strftime('%d.%m.%Y')
+            info_text = build_shipment_info_text(series_snapshot, shipment_date_display, shipment_dt.date())
 
             return jsonify({'success': True, 'message': message, 'info_text': info_text})
         else:
