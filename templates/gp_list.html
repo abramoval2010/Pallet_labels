@@ -4,8 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>
-{% if session.user_rights == 'Контрольный мастер' %}
+{% if session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending' %}
     Серии для отбора проб и списания в SAP
+{% elif session.user_rights == 'Контрольный мастер' and current_filter == 'ul_pending' %}
+    Серии для выпуска (просмотр КМ)
+{% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'shipped' %}
+    Отгруженные серии
 {% elif session.user_rights == 'Уполномоченное лицо' %}
     Серии для выпуска. Пробы отобраны, списание произошло
 {% elif current_filter == 'shipped' %}
@@ -62,7 +66,7 @@ tr.row-green { background-color: #a5d6a7 !important; }
 .col-comment { width: 150px; }
 .col-action { width: 80px; }
 
-/* === СПЕЦИАЛЬНАЯ ШИРИНА ДЛЯ КОНТРОЛЬНОГО МАСТЕРА И УПОЛНОМОЧЕННОГО ЛИЦА === */
+/* === СПЕЦИАЛЬНАЯ ШИРИНА ДЛЯ КМ И УЛ === */
 {% if session.user_rights in ['Контрольный мастер', 'Уполномоченное лицо'] %}
     .col-name { width: 110px; }
     .col-material { width: 70px; }
@@ -180,8 +184,12 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
     {% endif %}
 
     <h1>
-        {% if session.user_rights == 'Контрольный мастер' %}
+        {% if session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending' %}
             🔬 Серии для отбора проб и списания в SAP
+        {% elif session.user_rights == 'Контрольный мастер' and current_filter == 'ul_pending' %}
+            📋 Серии для выпуска (просмотр КМ)
+        {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'shipped' %}
+            📦 Отгруженные серии
         {% elif session.user_rights == 'Уполномоченное лицо' %}
             📋 Серии для выпуска. Пробы отобраны, списание произошло
         {% elif current_filter == 'shipped' %}
@@ -199,24 +207,33 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             {% endif %}
 
             {% if session.user_rights == 'Контрольный мастер' %}
-            <button type="button" class="btn btn-success" style="font-size: 14px;" onclick="saveQcChanges()">
-                💾 Записать выбор
-            </button>
+                {% if current_filter == 'qc_pending' %}
+                <a href="{{ url_for('gp_series.list_gp', filter='ul_pending') }}" class="btn btn-secondary" style="font-size: 14px;">📋 Серии для выпуска</a>
+                {% else %}
+                <a href="{{ url_for('gp_series.list_gp', filter='qc_pending') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад к отбору</a>
+                {% endif %}
+                <button type="button" class="btn btn-success" style="font-size: 14px;" onclick="saveQcChanges()">
+                    💾 Записать выбор
+                </button>
             {% endif %}
 
             {% if session.user_rights == 'Уполномоченное лицо' %}
-            <!-- П.3: массовый перевод всех серий (кроме «Блок») -->
-            <div class="bulk-ul-box">
-                <label for="bulkUlSelect">Перевести все серии в:</label>
-                <select id="bulkUlSelect" onchange="applyBulkUlStatus(this.value)">
-                    <option value="">— выберите —</option>
-                    <option value="Ограниченное использование">Ограниченное использование</option>
-                    <option value="Свободное использование">Свободное использование</option>
-                </select>
-            </div>
-            <button type="button" class="btn btn-success" style="font-size: 14px;" onclick="saveUlChanges()">
-                💾 Записать выбор
-            </button>
+                {% if current_filter == 'shipped' %}
+                <a href="{{ url_for('gp_series.list_gp', filter='ul_pending') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад к выпуску</a>
+                {% else %}
+                <a href="{{ url_for('gp_series.list_gp', filter='shipped') }}" class="btn btn-secondary" style="font-size: 14px;">📦 Отгруженные серии</a>
+                <div class="bulk-ul-box">
+                    <label for="bulkUlSelect">Перевести все серии в:</label>
+                    <select id="bulkUlSelect" onchange="applyBulkUlStatus(this.value)">
+                        <option value="">— выберите —</option>
+                        <option value="Ограниченное использование">Ограниченное использование</option>
+                        <option value="Свободное использование">Свободное использование</option>
+                    </select>
+                </div>
+                <button type="button" class="btn btn-success" style="font-size: 14px;" onclick="saveUlChanges()">
+                    💾 Записать выбор
+                </button>
+                {% endif %}
             {% endif %}
 
             <button type="button" class="btn btn-secondary" style="font-size: 12px;" onclick="resetColumnWidths()" title="Вернуть ширину столбцов по умолчанию">
@@ -225,10 +242,11 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
 
             <a href="/" class="btn btn-primary" style="font-size: 12px;">🏠 На главную</a>
 
-            <!-- Поиск серии -->
+            {% if current_filter != 'shipped' %}
             <div class="search-series-box">
                 <input type="text" id="seriesSearch" placeholder="🔎 Поиск серии (материал / наименование / партия)" oninput="filterSeriesTable()">
             </div>
+            {% endif %}
         </div>
     </h1>
 
@@ -277,9 +295,14 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         </a>
 
         {% if current_filter == 'can_ship' %}
-        <!-- П.4: Выбрать все / Отменить все -->
         <button type="button" id="selectAllBtn" class="btn btn-secondary" style="font-size: 12px;" onclick="toggleSelectAll()">☑️ Выбрать все</button>
         <button type="button" class="btn ship-btn" onclick="openShipDateModal()" style="margin-left: auto;">🚀 Отгрузить</button>
+        {% endif %}
+
+        {% if session.user_rights == 'Администратор' and current_filter != 'shipped' %}
+        <a href="{{ url_for('gp_series.export_excel') }}" class="btn btn-export" style="font-size: 12px;">📤 Экспорт в Excel</a>
+        <button type="button" class="btn btn-settings" style="font-size: 12px;" onclick="document.getElementById('roundtripImportInput').click()">📥 Импорт</button>
+        <input type="file" id="roundtripImportInput" accept=".xlsx,.xls" style="display:none" onchange="uploadRoundtripImport(this)">
         {% endif %}
     </div>
     {% endif %}
@@ -347,7 +370,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             <tbody id="gpTableBody">
                 {% for item in series %}
                 {% set row_class = '' %}
-                {% if item.blocked_stock > 0 or item.ul_status == 'Блок' %}
+                {% if item.blocked_stock > 0 or item.ul_status == 'Блок' or item.ul_status == 'Не отгружать' %}
                     {% set row_class = 'row-red' %}
                 {% elif item.ul_status == 'Ограниченное использование' %}
                     {% set row_class = 'row-yellow' %}
@@ -446,6 +469,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                                 <option value="Ограниченное использование" {% if item.ul_status == 'Ограниченное использование' %}selected{% endif %}>Ограниченное использование</option>
                                 <option value="Свободное использование" {% if item.ul_status == 'Свободное использование' %}selected{% endif %}>Свободное использование</option>
                                 <option value="Блок" {% if item.ul_status == 'Блок' %}selected{% endif %}>Блок</option>
+                                <option value="Не отгружать" {% if item.ul_status == 'Не отгружать' %}selected{% endif %}>Не отгружать</option>
                             </select>
                         </td>
                     {% else %}
@@ -507,6 +531,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <option value="Ограниченное использование">Ограниченное использование</option>
                     <option value="Свободное использование">Свободное использование</option>
                     <option value="Блок">Блок</option>
+                    <option value="Не отгружать">Не отгружать</option>
                 </select>
             </div>
             <div><label>Дата отгрузки (план)</label><input type="date" name="shipment_date" id="e_shipment_date" class="form-control"></div>
@@ -555,11 +580,13 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
 
 <script>
 // =========================================================================
-// РЕСАЙЗ КОЛОНОК МЫШКОЙ
+// РЕСАЙЗ КОЛОНОК
 // =========================================================================
 (function() {
     const SCREEN_KEY = (
-        {% if session.user_rights == 'Контрольный мастер' %}'qc'
+        {% if session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending' %}'qc'
+        {% elif session.user_rights == 'Контрольный мастер' and current_filter == 'ul_pending' %}'km_ul'
+        {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'shipped' %}'ul_shipped'
         {% elif session.user_rights == 'Уполномоченное лицо' %}'ul'
         {% elif current_filter == 'shipped' %}'shipped'
         {% else %}'warehouse'
@@ -569,27 +596,21 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
     const table = document.getElementById('gpTable');
     if (!table) return;
 
-    function getHeaders() {
-        return Array.from(table.querySelectorAll('thead th'));
-    }
-
+    function getHeaders() { return Array.from(table.querySelectorAll('thead th')); }
     function applyWidths(widths) {
         const ths = getHeaders();
         ths.forEach((th, idx) => {
             const w = widths[idx];
             if (typeof w === 'number' && w > 10) {
-                th.style.width = w + 'px';
-                th.style.minWidth = w + 'px';
+                th.style.width = w + 'px'; th.style.minWidth = w + 'px';
             }
         });
     }
-
     function saveWidths() {
         const ths = getHeaders();
         const widths = ths.map(th => Math.round(th.getBoundingClientRect().width));
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(widths)); } catch(e) {}
     }
-
     function loadWidths() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY);
@@ -598,7 +619,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             return Array.isArray(arr) ? arr : null;
         } catch(e) { return null; }
     }
-
     function ensureResizers() {
         getHeaders().forEach(th => {
             if (th.querySelector('.th-resizer')) return;
@@ -609,27 +629,17 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             th.appendChild(r);
         });
     }
-
-    let resizingTh = null;
-    let startX = 0;
-    let startWidth = 0;
-    let didMove = false;
-    let suppressClick = false;
-
+    let resizingTh = null, startX = 0, startWidth = 0, didMove = false, suppressClick = false;
     function startResize(e) {
-        e.preventDefault();
-        e.stopPropagation();
+        e.preventDefault(); e.stopPropagation();
         resizingTh = e.currentTarget.parentElement;
-        startX = e.pageX;
-        startWidth = resizingTh.getBoundingClientRect().width;
+        startX = e.pageX; startWidth = resizingTh.getBoundingClientRect().width;
         didMove = false;
         e.currentTarget.classList.add('dragging');
         document.body.classList.add('col-resizing');
-
         document.addEventListener('mousemove', onMove);
         document.addEventListener('mouseup', onUp);
     }
-
     function onMove(e) {
         if (!resizingTh) return;
         const dx = e.pageX - startX;
@@ -638,7 +648,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         resizingTh.style.width = newWidth + 'px';
         resizingTh.style.minWidth = newWidth + 'px';
     }
-
     function onUp(e) {
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
@@ -647,41 +656,29 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         if (resizer) resizer.classList.remove('dragging');
         if (resizingTh) {
             saveWidths();
-            if (didMove) {
-                suppressClick = true;
-                setTimeout(() => { suppressClick = false; }, 0);
-            }
+            if (didMove) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); }
         }
         resizingTh = null;
     }
-
     document.addEventListener('click', function(e) {
-        if (suppressClick) {
-            e.stopPropagation();
-            e.preventDefault();
-            suppressClick = false;
-        }
+        if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; }
     }, true);
-
     const saved = loadWidths();
     if (saved) applyWidths(saved);
-
     ensureResizers();
-
     window.resetColumnWidths = function() {
         try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
-        getHeaders().forEach(th => {
-            th.style.width = '';
-            th.style.minWidth = '';
-        });
+        getHeaders().forEach(th => { th.style.width = ''; th.style.minWidth = ''; });
     };
 })();
 
 // =========================================================================
-// ПОИСК СЕРИИ (клиентская фильтрация по Материал / Наименование / Партия)
+// ПОИСК СЕРИИ
 // =========================================================================
 function filterSeriesTable() {
-    const q = (document.getElementById('seriesSearch').value || '').trim().toLowerCase();
+    const el = document.getElementById('seriesSearch');
+    if (!el) return;
+    const q = (el.value || '').trim().toLowerCase();
     const rows = document.querySelectorAll('#gpTableBody tr');
     rows.forEach(tr => {
         if (!q) { tr.style.display = ''; return; }
@@ -694,22 +691,49 @@ function filterSeriesTable() {
 }
 
 // =========================================================================
-// ЛОГИКА ЭКРАНА
+// П.7: Round-trip импорт
 // =========================================================================
+async function uploadRoundtripImport(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!confirm(`Загрузить файл «${file.name}» и импортировать записи в активную базу?`)) {
+        input.value = '';
+        return;
+    }
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+        const res = await fetch('/gp/import_roundtrip', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.success) {
+            alert(data.message);
+            window.location.reload();
+        } else {
+            alert('Ошибка: ' + (data.error || 'Неизвестная ошибка'));
+        }
+    } catch (e) {
+        alert('Ошибка сети при импорте');
+    } finally {
+        input.value = '';
+    }
+}
 
-// --- П.4: Выбрать все / Отменить все ---
+// =========================================================================
+// П.4: Выбрать все / Отменить все
+// =========================================================================
 function toggleSelectAll() {
     const btn = document.getElementById('selectAllBtn');
     if (!btn) return;
     const checkboxes = document.querySelectorAll('.ship-checkbox');
     const anyUnchecked = Array.from(checkboxes).some(cb => !cb.checked);
-    // Если есть хотя бы один непроверенный — проверяем все; иначе снимаем все
     checkboxes.forEach(cb => { cb.checked = anyUnchecked; });
     btn.textContent = anyUnchecked ? '☐ Отменить все' : '☑️ Выбрать все';
     updateStats();
 }
 
-// --- Логика для Контрольного мастера ---
+// =========================================================================
+// Логика КМ
+// =========================================================================
 let pendingChanges = {};
 function toggleQcCell(el) {
     const id = el.dataset.id;
@@ -749,7 +773,9 @@ function saveQcChanges() {
     .catch(e => alert('Ошибка сети при сохранении'));
 }
 
-// --- Логика для Уполномоченного лица ---
+// =========================================================================
+// Логика УЛ
+// =========================================================================
 let pendingUlChanges = {};
 let pendingComments = {};
 function changeUlStatus(selectEl) {
@@ -767,8 +793,6 @@ function saveUlChanges() {
     .then(res => res.json()).then(data => { if (data.success) window.location.reload(); else alert('Ошибка: ' + data.error); })
     .catch(e => alert('Ошибка сети при сохранении'));
 }
-
-// --- П.3: массовый перевод всех серий (кроме «Блок») ---
 function applyBulkUlStatus(newStatus) {
     if (!newStatus) return;
     const selects = document.querySelectorAll('.ul-select');
@@ -776,7 +800,6 @@ function applyBulkUlStatus(newStatus) {
     selects.forEach(sel => {
         const row = sel.closest('tr');
         const currentUl = row ? (row.dataset.ulStatus || '') : '';
-        // Не трогаем серии со статусом «Блок»
         if (currentUl === 'Блок') return;
         if (sel.value !== newStatus) {
             sel.value = newStatus;
@@ -785,16 +808,16 @@ function applyBulkUlStatus(newStatus) {
             changedCount++;
         }
     });
-    // Сбрасываем сам селект обратно на «— выберите —»
     const bulkSelect = document.getElementById('bulkUlSelect');
     if (bulkSelect) bulkSelect.value = '';
     if (changedCount > 0) {
-        // Небольшое информационное сообщение
         console.log(`Переведено серий: ${changedCount}. Нажмите «Записать выбор» для сохранения.`);
     }
 }
 
-// --- Логика для общих ролей ---
+// =========================================================================
+// Общая логика отгрузки / статистики
+// =========================================================================
 function updateStats() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
     let warmCount = 0, warmPallets = 0, coldCount = 0, coldPallets = 0;
@@ -807,29 +830,18 @@ function updateStats() {
     if (warmInfo) { if (warmCount > 0) { warmInfo.classList.add('visible'); document.getElementById('warm-selected-count').textContent = warmCount; document.getElementById('warm-selected-pallets').textContent = warmPallets; } else warmInfo.classList.remove('visible'); }
     if (coldInfo) { if (coldCount > 0) { coldInfo.classList.add('visible'); document.getElementById('cold-selected-count').textContent = coldCount; document.getElementById('cold-selected-pallets').textContent = coldPallets; } else coldInfo.classList.remove('visible'); }
 }
-
-// --- Модалка выбора даты отгрузки ---
 function getDefaultShipmentDate() {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const day = today.getDay(); // 0=Вс, 1=Пн, ... 6=Сб
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const day = today.getDay();
     const result = new Date(today);
-    if (day >= 1 && day <= 4) {
-        result.setDate(result.getDate() + 1);
-    } else {
-        const offset = (8 - day) % 7;
-        result.setDate(result.getDate() + offset);
-    }
+    if (day >= 1 && day <= 4) result.setDate(result.getDate() + 1);
+    else result.setDate(result.getDate() + ((8 - day) % 7));
     return result;
 }
-
 function formatDateForInput(d) {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
+    const yyyy = d.getFullYear(), mm = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}`;
 }
-
 function openShipDateModal() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
     if (checkboxes.length === 0) { alert('Не выбрано ни одной серии для отгрузки.'); return; }
@@ -837,32 +849,23 @@ function openShipDateModal() {
     const input = document.getElementById('shipDateInput');
     const err = document.getElementById('shipDateError');
     err.textContent = '';
-    const defaultDate = getDefaultShipmentDate();
-    input.value = formatDateForInput(defaultDate);
+    input.value = formatDateForInput(getDefaultShipmentDate());
     modal.classList.add('active');
     setTimeout(() => input.focus(), 50);
 }
-
-function closeShipDateModal() {
-    document.getElementById('shipDateModal').classList.remove('active');
-}
-
+function closeShipDateModal() { document.getElementById('shipDateModal').classList.remove('active'); }
 function validateShipDate(value) {
     if (!value) return 'Выберите дату отгрузки.';
     const parts = value.split('-').map(Number);
     if (parts.length !== 3) return 'Неверный формат даты.';
-    const d = new Date(parts[0], parts[1] - 1, parts[2]);
-    d.setHours(0, 0, 0, 0);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]); d.setHours(0, 0, 0, 0);
     if (isNaN(d.getTime())) return 'Неверная дата.';
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const maxDate = new Date(today);
-    maxDate.setDate(maxDate.getDate() + 30);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const maxDate = new Date(today); maxDate.setDate(maxDate.getDate() + 30);
     if (d < today) return 'Дата отгрузки не может быть раньше текущей даты.';
     if (d > maxDate) return 'Дата отгрузки не может быть позже текущей даты + 30 дней.';
     return null;
 }
-
 async function confirmShipDate() {
     const input = document.getElementById('shipDateInput');
     const err = document.getElementById('shipDateError');
@@ -870,89 +873,52 @@ async function confirmShipDate() {
     const errorMsg = validateShipDate(value);
     if (errorMsg) { err.textContent = errorMsg; return; }
     err.textContent = '';
-
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
-    if (checkboxes.length === 0) {
-        closeShipDateModal();
-        alert('Не выбрано ни одной серии для отгрузки.');
-        return;
-    }
+    if (checkboxes.length === 0) { closeShipDateModal(); alert('Не выбрано ни одной серии для отгрузки.'); return; }
     if (!confirm(`Отгрузить ${checkboxes.length} выбранных серий на дату ${value}?`)) return;
-
     const ids = Array.from(checkboxes).map(cb => parseInt(cb.dataset.id));
     try {
         const res = await fetch('/gp/ship', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ids: ids, shipment_date: value })
         });
         const data = await res.json();
-        if (data.success) {
-            closeShipDateModal();
-            openShipInfoModal(data.info_text || data.message || '');
-        } else {
-            err.textContent = data.error || 'Ошибка отгрузки';
-        }
-    } catch (e) {
-        err.textContent = 'Ошибка сети при отгрузке';
-    }
+        if (data.success) { closeShipDateModal(); openShipInfoModal(data.info_text || data.message || ''); }
+        else { err.textContent = data.error || 'Ошибка отгрузки'; }
+    } catch (e) { err.textContent = 'Ошибка сети при отгрузке'; }
 }
-
-// --- Информационное окно об отгрузке ---
 let _shipInfoReloadOnClose = true;
-
 function openShipInfoModal(text) {
-    const modal = document.getElementById('shipInfoModal');
-    const ta = document.getElementById('shipInfoText');
-    ta.value = text || '';
-    modal.classList.add('active');
+    document.getElementById('shipInfoText').value = text || '';
+    document.getElementById('shipInfoModal').classList.add('active');
     _shipInfoReloadOnClose = true;
-    setTimeout(() => ta.focus(), 50);
 }
-
 function copyShipInfo() {
     const ta = document.getElementById('shipInfoText');
     const text = ta.value || '';
     const done = () => {
         const btn = document.querySelector('#shipInfoModal .btn-success');
-        if (btn) {
-            const original = btn.textContent;
-            btn.textContent = '✅ Скопировано';
-            setTimeout(() => { btn.textContent = original; }, 1500);
-        }
+        if (btn) { const o = btn.textContent; btn.textContent = '✅ Скопировано'; setTimeout(() => { btn.textContent = o; }, 1500); }
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done).catch(() => {
-            ta.select();
-            try { document.execCommand('copy'); done(); } catch (e) { alert('Не удалось скопировать. Выделите текст вручную и нажмите Ctrl+C.'); }
-        });
+        navigator.clipboard.writeText(text).then(done).catch(() => { ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} });
     } else {
-        ta.select();
-        try { document.execCommand('copy'); done(); } catch (e) { alert('Не удалось скопировать. Выделите текст вручную и нажмите Ctrl+C.'); }
+        ta.select(); try { document.execCommand('copy'); done(); } catch (e) {}
     }
 }
-
 function closeShipInfo() {
     document.getElementById('shipInfoModal').classList.remove('active');
-    if (_shipInfoReloadOnClose) {
-        _shipInfoReloadOnClose = false;
-        window.location.reload();
-    }
+    if (_shipInfoReloadOnClose) { _shipInfoReloadOnClose = false; window.location.reload(); }
 }
-
-// Закрытие модалки даты по клику на фон
-document.getElementById('shipDateModal').addEventListener('click', function(e) {
-    if (e.target === this) closeShipDateModal();
-});
-
-// Валидация "на лету" при изменении даты
+document.getElementById('shipDateModal').addEventListener('click', function(e) { if (e.target === this) closeShipDateModal(); });
 document.getElementById('shipDateInput').addEventListener('change', function() {
     const err = document.getElementById('shipDateError');
-    const errorMsg = validateShipDate(this.value);
-    err.textContent = errorMsg || '';
+    err.textContent = validateShipDate(this.value) || '';
 });
 
-// --- Остальная логика ---
+// =========================================================================
+// Остальная логика
+// =========================================================================
 document.querySelectorAll('.pallet-input').forEach(input => {
     input.addEventListener('change', async function() {
         const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
@@ -972,7 +938,6 @@ document.querySelectorAll('.pallet-input').forEach(input => {
         } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
 });
-
 document.querySelectorAll('.comment-input-ul').forEach(input => {
     input.addEventListener('change', function() {
         if (this.value.trim() !== this.dataset.default) this.style.fontWeight = 'bold';
@@ -980,7 +945,6 @@ document.querySelectorAll('.comment-input-ul').forEach(input => {
         pendingComments[this.dataset.id] = this.value.trim();
     });
 });
-
 document.querySelectorAll('.comment-input-admin').forEach(input => {
     input.addEventListener('change', async function() {
         const id = this.dataset.id; const oldValue = this.dataset.default; const newValue = this.value.trim();
@@ -992,7 +956,6 @@ document.querySelectorAll('.comment-input-admin').forEach(input => {
         } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
 });
-
 async function toggleShipStatus(checkbox) {
     const id = checkbox.dataset.id; const isShipped = checkbox.checked;
     if (!confirm(`Изменить статус на "${isShipped ? 'Отгружено' : 'На складе'}"?`)) { checkbox.checked = !isShipped; return; }

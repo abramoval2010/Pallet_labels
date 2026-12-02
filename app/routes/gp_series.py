@@ -2,12 +2,11 @@
 import os
 import tempfile
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify, send_file
 from werkzeug.utils import secure_filename
 from app.utils.decorators import login_required
 from app.services.shipment_info import build_shipment_info_text
 
-# Создаем Blueprint (этой строки не хватало)
 gp_series_bp = Blueprint('gp_series', __name__)
 
 GP_ACCESS_ROLES = ['Администратор', 'Менеджер ОСЛ', 'Мастер/оператор ГП', 'Контрольный мастер', 'Уполномоченное лицо']
@@ -120,6 +119,82 @@ def import_gp():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@gp_series_bp.route('/gp/import_roundtrip', methods=['POST'])
+@login_required
+def import_roundtrip():
+    """П.7: Импорт Excel, сделанного экспортом (round-trip). Только Администратор."""
+    if session.get('user_rights') != 'Администратор':
+        return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
+    try:
+        if 'file' not in request.files:
+            return jsonify({'success': False, 'error': 'Файл не передан'}), 400
+        file = request.files['file']
+        if not file.filename or not file.filename.lower().endswith(('.xls', '.xlsx')):
+            return jsonify({'success': False, 'error': 'Неверный формат файла'}), 400
+
+        settings_manager = current_app.config.get('settings_manager')
+        is_training = settings_manager.get('gp_table_mode') == 'training'
+        table_name = 'gp_series_training' if is_training else 'gp_series'
+
+        uploads_dir = tempfile.mkdtemp()
+        filename = secure_filename(file.filename)
+        filepath = os.path.join(uploads_dir, filename)
+        file.save(filepath)
+
+        try:
+            gp_db = current_app.config.get('gp_series_db')
+            success, message, added, updated = gp_db.import_from_excel_roundtrip(filepath, table_name)
+        finally:
+            if os.path.exists(filepath):
+                try:
+                    os.remove(filepath)
+                except:
+                    pass
+
+        if success:
+            db = current_app.config.get('db')
+            db_type = "учебной" if is_training else "рабочей"
+            category = 'gp_training' if is_training else 'gp_working'
+            db.log_action(session['user'], 'IMPORT_GP_ROUNDTRIP',
+                          f"Импорт (round-trip) в {db_type} базу: добавлено {added}, обновлено {updated}.",
+                          category=category)
+            return jsonify({'success': True, 'message': message})
+        else:
+            return jsonify({'success': False, 'error': message}), 400
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@gp_series_bp.route('/gp/export_excel')
+@login_required
+def export_excel():
+    """П.7: Экспорт всей базы в Excel. Только Администратор."""
+    if session.get('user_rights') != 'Администратор':
+        flash('Доступ запрещён.', 'danger')
+        return redirect(url_for('gp_series.list_gp'))
+    try:
+        settings_manager = current_app.config.get('settings_manager')
+        is_training = settings_manager.get('gp_table_mode') == 'training'
+        table_name = 'gp_series_training' if is_training else 'gp_series'
+        gp_db = current_app.config.get('gp_series_db')
+        save_dir = tempfile.mkdtemp()
+        filepath, count = gp_db.export_to_excel(table_name, save_dir)
+        db = current_app.config.get('db')
+        db_type = "учебной" if is_training else "рабочей"
+        category = 'gp_training' if is_training else 'gp_working'
+        db.log_action(session['user'], 'EXPORT_GP_EXCEL',
+                      f"Экспорт {db_type} базы в Excel ({count} записей).", category=category)
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=os.path.basename(filepath),
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+    except Exception as e:
+        flash(f'Ошибка экспорта: {str(e)}', 'danger')
+        return redirect(url_for('gp_series.list_gp'))
+
+
 @gp_series_bp.route('/gp/list', methods=['GET'])
 @login_required
 def list_gp():
@@ -131,10 +206,13 @@ def list_gp():
     is_training = settings_manager.get('gp_table_mode') == 'training'
     table_name = 'gp_series_training' if is_training else 'gp_series'
 
+    req_filter = request.args.get('filter', None)
     if session.get('user_rights') == 'Контрольный мастер':
-        filter_type = 'qc_pending'
+        # П.6b: КМ может заходить и на qc_pending (свой экран), и на ul_pending (экран УЛ)
+        filter_type = req_filter if req_filter in ('qc_pending', 'ul_pending') else 'qc_pending'
     elif session.get('user_rights') == 'Уполномоченное лицо':
-        filter_type = 'ul_pending'
+        # П.5: УЛ может заходить и на ul_pending (свой), и на shipped (просмотр)
+        filter_type = req_filter if req_filter in ('ul_pending', 'shipped') else 'ul_pending'
     else:
         filter_type = request.args.get('filter', 'available')
         if filter_type not in ['available', 'can_ship', 'shipped', 'qc_pending', 'ul_pending']:
@@ -162,6 +240,7 @@ def list_gp():
 @gp_series_bp.route('/gp/save_qc_changes', methods=['POST'])
 @login_required
 def save_qc_changes():
+    # П.6b: КМ может сохранять с экрана УЛ (только sampling/sap)
     if session.get('user_rights') != 'Контрольный мастер':
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
     try:
@@ -174,24 +253,55 @@ def save_qc_changes():
         table_name = 'gp_series_training' if is_training else 'gp_series'
 
         gp_db = current_app.config.get('gp_series_db')
+        db = current_app.config.get('db')
+        user = db.find_user(session['user'])
+        master_name = f"{user['lname']} {user['fname']}" if user else session['user']
+        now_str = settings_manager.get_now().strftime('%Y-%m-%d %H:%M:%S')
 
         for change in changes:
             series_id = change.get('id')
-            sampling_done = 1 if change.get('sampling_done') else 0
-            sap_writeoff_done = 1 if change.get('sap_writeoff_done') else 0
+            data = {}
 
-            gp_db.update_series(table_name, series_id, {
-                'sampling_done': sampling_done,
-                'sap_writeoff_done': sap_writeoff_done
-            })
+            # Берём текущее состояние серии, чтобы понять, что меняется
+            with gp_db.get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    f"SELECT sampling_done, sap_writeoff_done, sampling_datetime, sampling_master, "
+                    f"sap_writeoff_datetime, sap_writeoff_master FROM {table_name} WHERE id = ?",
+                    (series_id,)
+                )
+                row = cursor.fetchone()
+                if not row:
+                    continue
+                cur_sampling = row['sampling_done'] or 0
+                cur_sap = row['sap_writeoff_done'] or 0
 
-        db = current_app.config.get('db')
-        user = db.find_user(session['user'])
-        user_name = f"{user['lname']} {user['fname']}" if user else session['user']
+            if change.get('sampling_done') is not None:
+                new_val = 1 if change.get('sampling_done') else 0
+                data['sampling_done'] = new_val
+                if new_val == 1 and not cur_sampling:
+                    data['sampling_datetime'] = now_str
+                    data['sampling_master'] = master_name
+                elif new_val == 0 and cur_sampling:
+                    data['sampling_datetime'] = None
+                    data['sampling_master'] = None
+
+            if change.get('sap_writeoff_done') is not None:
+                new_val = 1 if change.get('sap_writeoff_done') else 0
+                data['sap_writeoff_done'] = new_val
+                if new_val == 1 and not cur_sap:
+                    data['sap_writeoff_datetime'] = now_str
+                    data['sap_writeoff_master'] = master_name
+                elif new_val == 0 and cur_sap:
+                    data['sap_writeoff_datetime'] = None
+                    data['sap_writeoff_master'] = None
+
+            if data:
+                gp_db.update_series(table_name, series_id, data)
+
         category = 'gp_training' if is_training else 'gp_working'
-
         db.log_action(session['user'], 'UPDATE_QC_CHANGES',
-                      f"Контрольный мастер {user_name} обновил {len(changes)} записей (Отбор/Списание).",
+                      f"Контрольный мастер {master_name} обновил {len(changes)} записей (Отбор/Списание).",
                       category=category)
 
         return jsonify({'success': True, 'message': 'Изменения сохранены'})
@@ -223,6 +333,8 @@ def save_ul_changes():
                 ul_status = change['ul_status']
                 data['ul_status'] = ul_status
 
+                # Двигаем остатки только для «Свободное использование» и «Блок».
+                # «Ограниченное использование» и «Не отгружать» — остатки не трогаем.
                 if ul_status in ['Свободное использование', 'Блок']:
                     with gp_db.get_connection() as conn:
                         cursor = conn.cursor()
@@ -277,7 +389,6 @@ def ship():
         if not series_ids:
             return jsonify({'success': False, 'error': 'Не выбрано ни одной серии'}), 400
 
-        # Серверная валидация даты отгрузки (основная — в JS)
         if shipment_date:
             try:
                 d = datetime.strptime(shipment_date, '%Y-%m-%d').date()
@@ -322,7 +433,6 @@ def ship():
                           f"Отгрузка ({db_type}): {user_name}, {count} серий, {pallets} паллет, дата отгрузки {shipment_date}.",
                           category=category)
 
-            # Текст сообщения об отгрузке (для информационного окна)
             shipment_dt = datetime.strptime(shipment_date, '%Y-%m-%d')
             shipment_date_display = shipment_dt.strftime('%d.%m.%Y')
             info_text = build_shipment_info_text(series_snapshot, shipment_date_display, shipment_dt.date())
@@ -337,11 +447,6 @@ def ship():
 @gp_series_bp.route('/gp/update_shipped/<int:series_id>', methods=['POST'])
 @login_required
 def update_shipped(series_id):
-    """
-    Точечное изменение только статуса отгрузки (shipped).
-    Не трогает остальные поля записи — в отличие от /gp/update_all.
-    Доступно только Администратору (как и прежний чекбокс в таблице отгруженных).
-    """
     if session.get('user_rights') != 'Администратор':
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
     try:

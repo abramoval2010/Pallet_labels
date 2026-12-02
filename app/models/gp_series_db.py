@@ -4,7 +4,8 @@ import sqlite3
 import math
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from openpyxl import load_workbook
+from openpyxl import load_workbook, Workbook
+from openpyxl.styles import Font, Alignment, PatternFill
 
 
 class GpSeriesDatabase:
@@ -49,20 +50,26 @@ class GpSeriesDatabase:
                         shipped_by TEXT,
                         shipped_date TEXT,
                         shipped_time TEXT,
-                        shipment_date TEXT
+                        shipment_date TEXT,
+                        sampling_datetime TEXT,
+                        sampling_master TEXT,
+                        sap_writeoff_datetime TEXT,
+                        sap_writeoff_master TEXT
                     )
                 ''')
                 cursor.execute(f"PRAGMA table_info({table})")
                 columns = [col[1] for col in cursor.fetchall()]
-                if 'shipped_by' not in columns:
-                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipped_by TEXT")
-                if 'shipped_date' not in columns:
-                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipped_date TEXT")
-                if 'shipped_time' not in columns:
-                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipped_time TEXT")
-                if 'shipment_date' not in columns:
-                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN shipment_date TEXT")
+                # Миграции старых полей
+                for col, col_type in [
+                    ('shipped_by', 'TEXT'), ('shipped_date', 'TEXT'), ('shipped_time', 'TEXT'),
+                    ('shipment_date', 'TEXT'),
+                    ('sampling_datetime', 'TEXT'), ('sampling_master', 'TEXT'),
+                    ('sap_writeoff_datetime', 'TEXT'), ('sap_writeoff_master', 'TEXT'),
+                ]:
+                    if col not in columns:
+                        cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
 
+                # Оздоровление чисел
                 cursor.execute(
                     f"UPDATE {table} SET pallets = 0 WHERE typeof(pallets) = 'text' AND pallets NOT GLOB '*[0-9]*'")
                 cursor.execute(
@@ -90,24 +97,23 @@ class GpSeriesDatabase:
             cursor = conn.cursor()
 
             if filter_type == 'qc_pending':
+                # П.6a: shipped = 0 AND (отбор=0 OR списание=0)
                 cursor.execute(f"""
                     SELECT * FROM {table_name} 
-                    WHERE ul_status = 'На контроле' 
+                    WHERE shipped = 0 
                       AND (sampling_done = 0 OR sap_writeoff_done = 0)
                     ORDER BY {sort_column} {order}
                 """)
             elif filter_type == 'ul_pending':
-                # Исправлено: (Статус УЛ = 'Блок') ИЛИ (Статус УЛ = 'На контроле' И Отбор = 1 И Списание SAP = 1)
+                # П.4: неотгруженные, удовлетворяющие критериям
                 cursor.execute(f"""
                     SELECT * FROM {table_name} 
-                    WHERE (
-                        ul_status = 'Блок'
-                        OR (
-                            ul_status = 'На контроле' 
-                            AND sampling_done = 1 
-                            AND sap_writeoff_done = 1
-                        )
-                    )
+                    WHERE shipped = 0 
+                      AND (
+                          ul_status = 'Блок'
+                          OR ul_status = 'Не отгружать'
+                          OR (ul_status = 'На контроле' AND sampling_done = 1 AND sap_writeoff_done = 1)
+                      )
                     ORDER BY {sort_column} {order}
                 """)
             elif filter_type == 'can_ship':
@@ -128,12 +134,11 @@ class GpSeriesDatabase:
         with self.get_connection() as conn:
             cursor = conn.cursor()
 
-            where_clause = ""
             if filter_type == 'qc_pending':
-                where_clause = "AND ul_status = 'На контроле' AND (sampling_done = 0 OR sap_writeoff_done = 0)"
+                where_clause = "AND shipped = 0 AND (sampling_done = 0 OR sap_writeoff_done = 0)"
             elif filter_type == 'ul_pending':
-                # Исправлено: та же формула, что и в get_filtered
-                where_clause = "AND (ul_status = 'Блок' OR (ul_status = 'На контроле' AND sampling_done = 1 AND sap_writeoff_done = 1))"
+                where_clause = ("AND shipped = 0 AND (ul_status = 'Блок' OR ul_status = 'Не отгружать' "
+                                "OR (ul_status = 'На контроле' AND sampling_done = 1 AND sap_writeoff_done = 1))")
             elif filter_type == 'can_ship':
                 where_clause = "AND ul_status IN ('Ограниченное использование', 'Свободное использование')"
             elif filter_type == 'shipped':
@@ -220,6 +225,189 @@ class GpSeriesDatabase:
         except Exception as e:
             return False, f"Ошибка при отгрузке: {str(e)}", 0, 0
 
+    # =========================================================================
+    # П.7: ЭКСПОРТ / ИМПОРТ (round-trip)
+    # =========================================================================
+    def export_to_excel(self, table_name, save_dir):
+        """Выгружает ВСЮ таблицу в Excel (все колонки, все записи). Возвращает (filepath, count)."""
+        rows = []
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(f"SELECT * FROM {table_name} ORDER BY id")
+            rows = [dict(r) for r in cursor.fetchall()]
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = 'GP'
+
+        headers = [
+            'id', 'manufacture_date', 'product_code', 'batch', 'name', 'storage_temp', 'humidity',
+            'qc_stock', 'free_stock', 'blocked_stock', 'expiry_date', 'palletization', 'pallets',
+            'sampling_done', 'sap_writeoff_done', 'ul_status', 'shipped', 'comments',
+            'shipped_by', 'shipped_date', 'shipped_time', 'shipment_date',
+            'sampling_datetime', 'sampling_master', 'sap_writeoff_datetime', 'sap_writeoff_master',
+        ]
+        header_font = Font(bold=True, color="FFFFFF")
+        header_fill = PatternFill(start_color="1a237e", end_color="1a237e", fill_type="solid")
+        header_alignment = Alignment(horizontal="center", vertical="center")
+        for col, h in enumerate(headers, 1):
+            c = ws.cell(row=1, column=col, value=h)
+            c.font = header_font
+            c.fill = header_fill
+            c.alignment = header_alignment
+
+        for r_idx, row in enumerate(rows, 2):
+            for c_idx, h in enumerate(headers, 1):
+                ws.cell(row=r_idx, column=c_idx, value=row.get(h))
+
+        for col in ws.columns:
+            max_len = max(len(str(c.value or '')) for c in col)
+            ws.column_dimensions[col[0].column_letter].width = min(max_len + 2, 50)
+
+        os.makedirs(save_dir, exist_ok=True)
+        filename = f"gp_series_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+        filepath = os.path.join(save_dir, filename)
+        wb.save(filepath)
+        return filepath, len(rows)
+
+    def import_from_excel_roundtrip(self, filepath, table_name):
+        """
+        П.7: Round-trip импорт: читает файл, сделанный export_to_excel (или совместимый),
+        обновляет/добавляет записи по (product_code, batch). Merge, не replace.
+        """
+        try:
+            wb = load_workbook(filepath, data_only=True)
+            ws = wb.active
+
+            if ws.max_row < 2:
+                return False, "Файл пуст или не содержит данных.", 0, 0
+
+            # Заголовки (нормализуем — в нижний регистр, strip)
+            headers = {}
+            for cell in ws[1]:
+                if cell.value is not None:
+                    headers[str(cell.value).strip().lower()] = cell.column
+
+            required = ['product_code', 'batch', 'name']
+            missing = [r for r in required if r not in headers]
+            if missing:
+                return False, "Неверный формат файла. Отсутствуют колонки: " + ", ".join(missing), 0, 0
+
+            # Все возможные поля, которые читаем
+            all_fields = [
+                'manufacture_date', 'product_code', 'batch', 'name', 'storage_temp', 'humidity',
+                'qc_stock', 'free_stock', 'blocked_stock', 'expiry_date', 'palletization', 'pallets',
+                'sampling_done', 'sap_writeoff_done', 'ul_status', 'shipped', 'comments',
+                'shipped_by', 'shipped_date', 'shipped_time', 'shipment_date',
+                'sampling_datetime', 'sampling_master', 'sap_writeoff_datetime', 'sap_writeoff_master',
+            ]
+
+            added, updated = 0, 0
+            errors = []
+
+            for r in range(2, ws.max_row + 1):
+                if all(ws.cell(row=r, column=i).value is None for i in range(1, ws.max_column + 1)):
+                    continue
+
+                def cell_val(field, default=None):
+                    idx = headers.get(field)
+                    if not idx:
+                        return default
+                    v = ws.cell(row=r, column=idx).value
+                    if v is None:
+                        return default
+                    return v
+
+                try:
+                    pc_raw = cell_val('product_code')
+                    bt_raw = cell_val('batch')
+                    if pc_raw is None or bt_raw is None:
+                        continue
+                    product_code = int(float(pc_raw))
+                    batch = int(float(bt_raw))
+                except (ValueError, TypeError):
+                    errors.append(f"Строка {r}: неверные product_code/batch")
+                    continue
+
+                name = cell_val('name', 'Не указано')
+
+                def to_int(v, d=0):
+                    if v is None: return d
+                    try:
+                        return int(float(v))
+                    except (ValueError, TypeError):
+                        return d
+
+                data = {
+                    'manufacture_date': cell_val('manufacture_date'),
+                    'product_code': product_code,
+                    'batch': batch,
+                    'name': str(name),
+                    'storage_temp': cell_val('storage_temp', '+15;+25'),
+                    'humidity': cell_val('humidity', '0-65%'),
+                    'qc_stock': to_int(cell_val('qc_stock')),
+                    'free_stock': to_int(cell_val('free_stock')),
+                    'blocked_stock': to_int(cell_val('blocked_stock')),
+                    'expiry_date': cell_val('expiry_date'),
+                    'palletization': to_int(cell_val('palletization')),
+                    'pallets': to_int(cell_val('pallets')),
+                    'sampling_done': to_int(cell_val('sampling_done')),
+                    'sap_writeoff_done': to_int(cell_val('sap_writeoff_done')),
+                    'ul_status': cell_val('ul_status', 'На контроле'),
+                    'shipped': to_int(cell_val('shipped')),
+                    'comments': cell_val('comments', ''),
+                    'shipped_by': cell_val('shipped_by'),
+                    'shipped_date': cell_val('shipped_date'),
+                    'shipped_time': cell_val('shipped_time'),
+                    'shipment_date': cell_val('shipment_date'),
+                    'sampling_datetime': cell_val('sampling_datetime'),
+                    'sampling_master': cell_val('sampling_master'),
+                    'sap_writeoff_datetime': cell_val('sap_writeoff_datetime'),
+                    'sap_writeoff_master': cell_val('sap_writeoff_master'),
+                }
+
+                existing = self.get_by_product_and_batch(table_name, product_code, batch)
+                if existing:
+                    self.update_series(table_name, existing['id'], data)
+                    updated += 1
+                else:
+                    with self.get_connection() as conn:
+                        cursor = conn.cursor()
+                        cursor.execute(f'''
+                            INSERT INTO {table_name} (
+                                manufacture_date, product_code, batch, name, storage_temp, humidity,
+                                qc_stock, free_stock, blocked_stock, expiry_date, palletization, pallets,
+                                sampling_done, sap_writeoff_done, ul_status, shipped, comments,
+                                shipped_by, shipped_date, shipped_time, shipment_date,
+                                sampling_datetime, sampling_master, sap_writeoff_datetime, sap_writeoff_master
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ''', (
+                            data['manufacture_date'], data['product_code'], data['batch'], data['name'],
+                            data['storage_temp'], data['humidity'], data['qc_stock'], data['free_stock'],
+                            data['blocked_stock'], data['expiry_date'], data['palletization'], data['pallets'],
+                            data['sampling_done'], data['sap_writeoff_done'], data['ul_status'], data['shipped'],
+                            data['comments'], data['shipped_by'], data['shipped_date'], data['shipped_time'],
+                            data['shipment_date'], data['sampling_datetime'], data['sampling_master'],
+                            data['sap_writeoff_datetime'], data['sap_writeoff_master'],
+                        ))
+                        conn.commit()
+                        added += 1
+
+            msg = f"Импорт завершён: добавлено {added}, обновлено {updated}."
+            if errors:
+                msg += " Ошибки: " + "; ".join(errors[:10])
+                if len(errors) > 10:
+                    msg += " …"
+            return True, msg, added, updated
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return False, f"Ошибка при чтении файла: {str(e)}", 0, 0
+
+    # =========================================================================
+    # ИМПОРТ ИЗ ВЫГРУЗКИ SAP (существующий, без изменений)
+    # =========================================================================
     def import_from_excel(self, filepath, table_name, materials_db):
         try:
             wb = load_workbook(filepath, data_only=True)
@@ -368,7 +556,6 @@ class GpSeriesDatabase:
                 else:
                     pallets = 0
 
-                # Если свободный остаток > 0 — Отбор и Списание SAP = True
                 auto_sampling = 1 if free_stock > 0 else 0
                 auto_sap_writeoff = 1 if free_stock > 0 else 0
 
