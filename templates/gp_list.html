@@ -6,14 +6,22 @@
 <title>
 {% if session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending' %}
     Серии для отбора проб и списания в SAP
-{% elif session.user_rights == 'Контрольный мастер' and current_filter == 'ul_pending' %}
+{% elif session.user_rights == 'Контрольный мастер' and current_filter == 'shipped' %}
+    Отгруженные серии (КМ)
+{% elif session.user_rights == 'Контрольный мастер' %}
     Серии для выпуска (просмотр КМ)
 {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'shipped' %}
     Отгруженные серии
+{% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'qc_pending' %}
+    Серии для отбора (просмотр УЛ)
 {% elif session.user_rights == 'Уполномоченное лицо' %}
     Серии для выпуска. Пробы отобраны, списание произошло
 {% elif current_filter == 'shipped' %}
     Отгруженные серии
+{% elif current_filter == 'qc_pending' %}
+    Серии для отбора (просмотр)
+{% elif current_filter == 'ul_pending' %}
+    Серии для выпуска (просмотр)
 {% elif current_filter == 'can_ship' %}
     ВЫПУЩЕННЫЕ СЕРИИ
 {% else %}
@@ -137,14 +145,22 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         <div class="title">
             {% if session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending' %}
                 🔬 Серии для отбора проб и списания в SAP
-            {% elif session.user_rights == 'Контрольный мастер' and current_filter == 'ul_pending' %}
+            {% elif session.user_rights == 'Контрольный мастер' and current_filter == 'shipped' %}
+                📦 Отгруженные серии (просмотр КМ)
+            {% elif session.user_rights == 'Контрольный мастер' %}
                 📋 Серии для выпуска (просмотр КМ)
             {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'shipped' %}
                 📦 Отгруженные серии
+            {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'qc_pending' %}
+                🔬 Серии для отбора (просмотр УЛ)
             {% elif session.user_rights == 'Уполномоченное лицо' %}
                 📋 Серии для выпуска. Пробы отобраны, списание произошло
             {% elif current_filter == 'shipped' %}
                 📦 Отгруженные серии
+            {% elif current_filter == 'qc_pending' %}
+                🔬 Серии для отбора (просмотр)
+            {% elif current_filter == 'ul_pending' %}
+                📋 Серии для выпуска (просмотр)
             {% elif current_filter == 'can_ship' %}
                 🚀 ВЫПУЩЕННЫЕ СЕРИИ
             {% else %}
@@ -193,7 +209,13 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                 ↔ Сбросить ширину
             </button>
 
+            <!-- П.2: кнопка "На главную" -->
             <a href="/" class="btn btn-primary" style="font-size: 12px;">🏠 На главную</a>
+
+            <!-- П.2: кнопка "Отгруженные серии" (крайне правая) для УЛ и КМ -->
+            {% if session.user_rights in ['Уполномоченное лицо', 'Контрольный мастер'] and current_filter != 'shipped' %}
+                <a href="{{ url_for('gp_series.list_gp', filter='shipped') }}" class="btn btn-secondary" style="font-size: 12px; margin-left: 10px;">📦 Отгруженные серии</a>
+            {% endif %}
 
             {% if current_filter != 'shipped' %}
             <div class="search-series-box" style="margin-left: 10px;">
@@ -301,7 +323,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <th class="col-check">✓</th>
                     {{ sort_header('Материал', 'product_code', 'col-material') }}
                     {{ sort_header('Наименование', 'name', 'col-name') }}
-                    <th class="col-batch">Партия</th>
+                    {{ sort_header('Партия', 'batch', 'col-batch') }}
                     {{ sort_header('Дата изг.', 'manufacture_date', 'col-date') }}
                     {{ sort_header('Срок хр.', 'expiry_date', 'col-expiry') }}
                     {{ sort_header('Темп.', 'storage_temp', 'col-temp') }}
@@ -539,7 +561,9 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
     const SCREEN_KEY = (
         {% if session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending' %}'qc'
         {% elif session.user_rights == 'Контрольный мастер' and current_filter == 'ul_pending' %}'km_ul'
+        {% elif session.user_rights == 'Контрольный мастер' and current_filter == 'shipped' %}'km_shipped'
         {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'shipped' %}'ul_shipped'
+        {% elif session.user_rights == 'Уполномоченное лицо' and current_filter == 'qc_pending' %}'ul_qc'
         {% elif session.user_rights == 'Уполномоченное лицо' %}'ul'
         {% elif current_filter == 'shipped' %}'shipped'
         {% else %}'warehouse'

@@ -2,7 +2,8 @@
 import os
 import tempfile
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify, send_file
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify, \
+    send_file
 from werkzeug.utils import secure_filename
 from app.utils.decorators import login_required
 from app.services.shipment_info import build_shipment_info_text
@@ -122,7 +123,6 @@ def import_gp():
 @gp_series_bp.route('/gp/import_roundtrip', methods=['POST'])
 @login_required
 def import_roundtrip():
-    """П.7: Импорт Excel, сделанного экспортом (round-trip). Только Администратор."""
     if session.get('user_rights') != 'Администратор':
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
     try:
@@ -168,7 +168,6 @@ def import_roundtrip():
 @gp_series_bp.route('/gp/export_excel')
 @login_required
 def export_excel():
-    """П.7: Экспорт всей базы в Excel. Только Администратор."""
     if session.get('user_rights') != 'Администратор':
         flash('Доступ запрещён.', 'danger')
         return redirect(url_for('gp_series.list_gp'))
@@ -207,13 +206,15 @@ def list_gp():
     table_name = 'gp_series_training' if is_training else 'gp_series'
 
     req_filter = request.args.get('filter', None)
+
     if session.get('user_rights') == 'Контрольный мастер':
-        # П.6b: КМ может заходить и на qc_pending (свой экран), и на ul_pending (экран УЛ)
-        filter_type = req_filter if req_filter in ('qc_pending', 'ul_pending') else 'qc_pending'
+        # П.4: КМ может заходить на qc_pending, ul_pending и shipped (просмотр)
+        filter_type = req_filter if req_filter in ('qc_pending', 'ul_pending', 'shipped') else 'qc_pending'
     elif session.get('user_rights') == 'Уполномоченное лицо':
-        # П.5: УЛ может заходить и на ul_pending (свой), и на shipped (просмотр)
-        filter_type = req_filter if req_filter in ('ul_pending', 'shipped') else 'ul_pending'
+        # П.5: УЛ может заходить на ul_pending, shipped, qc_pending (просмотр)
+        filter_type = req_filter if req_filter in ('ul_pending', 'shipped', 'qc_pending') else 'ul_pending'
     else:
+        # Мастер/оператор ГП (и админы/менеджеры) видят все вкладки
         filter_type = request.args.get('filter', 'available')
         if filter_type not in ['available', 'can_ship', 'shipped', 'qc_pending', 'ul_pending']:
             filter_type = 'available'
@@ -240,7 +241,6 @@ def list_gp():
 @gp_series_bp.route('/gp/save_qc_changes', methods=['POST'])
 @login_required
 def save_qc_changes():
-    # П.6b: КМ может сохранять с экрана УЛ (только sampling/sap)
     if session.get('user_rights') != 'Контрольный мастер':
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
     try:
@@ -262,7 +262,6 @@ def save_qc_changes():
             series_id = change.get('id')
             data = {}
 
-            # Берём текущее состояние серии, чтобы понять, что меняется
             with gp_db.get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute(
@@ -333,8 +332,6 @@ def save_ul_changes():
                 ul_status = change['ul_status']
                 data['ul_status'] = ul_status
 
-                # Двигаем остатки только для «Свободное использование» и «Блок».
-                # «Ограниченное использование» и «Не отгружать» — остатки не трогаем.
                 if ul_status in ['Свободное использование', 'Блок']:
                     with gp_db.get_connection() as conn:
                         cursor = conn.cursor()
@@ -398,7 +395,8 @@ def ship():
             if d < today:
                 return jsonify({'success': False, 'error': 'Дата отгрузки не может быть раньше текущей даты'}), 400
             if d > today + timedelta(days=30):
-                return jsonify({'success': False, 'error': 'Дата отгрузки не может быть позже текущей даты + 30 дней'}), 400
+                return jsonify(
+                    {'success': False, 'error': 'Дата отгрузки не может быть позже текущей даты + 30 дней'}), 400
         else:
             return jsonify({'success': False, 'error': 'Не указана дата отгрузки'}), 400
 
@@ -414,7 +412,6 @@ def ship():
 
         gp_db = current_app.config.get('gp_series_db')
 
-        # Снимок серий ДО отгрузки — для сборки информационного текста
         series_snapshot = []
         with gp_db.get_connection() as conn:
             cursor = conn.cursor()

@@ -78,6 +78,7 @@ class GpSeriesDatabase:
         allowed_sort_columns = {
             'product_code': 'product_code',
             'name': 'name',
+            'batch': 'batch',            # П.3: сортировка по партии
             'manufacture_date': 'manufacture_date',
             'expiry_date': 'expiry_date',
             'storage_temp': 'storage_temp',
@@ -270,19 +271,15 @@ class GpSeriesDatabase:
             if ws.max_row < 2:
                 return False, "Файл пуст или не содержит данных.", 0, 0
 
-            # Устойчивый поиск заголовков (ищем по вхождению подстроки)
             headers = {}
             for cell in ws[1]:
                 if cell.value is not None:
-                    # Приводим к нижнему регистру, убираем пробелы и BOM
                     clean = str(cell.value).replace('\ufeff', '').strip().lower()
                     headers[clean] = cell.column
 
             def find_col(name):
-                # 1. Точное совпадение
                 if name in headers:
                     return headers[name]
-                # 2. Вхождение подстроки (например, 'product_code' в 'product_code_123')
                 for h, idx in headers.items():
                     if name in h:
                         return idx
@@ -292,14 +289,6 @@ class GpSeriesDatabase:
             missing = [r for r in required if find_col(r) is None]
             if missing:
                 return False, "Неверный формат файла. Отсутствуют колонки: " + ", ".join(missing), 0, 0
-
-            all_fields = [
-                'manufacture_date', 'product_code', 'batch', 'name', 'storage_temp', 'humidity',
-                'qc_stock', 'free_stock', 'blocked_stock', 'expiry_date', 'palletization', 'pallets',
-                'sampling_done', 'sap_writeoff_done', 'ul_status', 'shipped', 'comments',
-                'shipped_by', 'shipped_date', 'shipped_time', 'shipment_date',
-                'sampling_datetime', 'sampling_master', 'sap_writeoff_datetime', 'sap_writeoff_master',
-            ]
 
             added, updated = 0, 0
             errors = []
