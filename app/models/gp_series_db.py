@@ -78,7 +78,7 @@ class GpSeriesDatabase:
         allowed_sort_columns = {
             'product_code': 'product_code',
             'name': 'name',
-            'batch': 'batch',            # П.3: сортировка по партии
+            'batch': 'batch',
             'manufacture_date': 'manufacture_date',
             'expiry_date': 'expiry_date',
             'storage_temp': 'storage_temp',
@@ -131,13 +131,14 @@ class GpSeriesDatabase:
         with self.get_connection() as conn:
             cursor = conn.cursor()
 
+            # ИСПРАВЛЕНИЕ: добавлено shipped = 0 во все ветки, где это нужно
             if filter_type == 'qc_pending':
                 where_clause = "AND shipped = 0 AND (sampling_done = 0 OR sap_writeoff_done = 0)"
             elif filter_type == 'ul_pending':
                 where_clause = ("AND shipped = 0 AND (ul_status = 'Блок' OR ul_status = 'Не отгружать' "
                                 "OR (ul_status = 'На контроле' AND sampling_done = 1 AND sap_writeoff_done = 1))")
             elif filter_type == 'can_ship':
-                where_clause = "AND ul_status IN ('Ограниченное использование', 'Свободное использование')"
+                where_clause = "AND shipped = 0 AND ul_status IN ('Ограниченное использование', 'Свободное использование')"
             elif filter_type == 'shipped':
                 where_clause = "AND shipped = 1"
             else:
