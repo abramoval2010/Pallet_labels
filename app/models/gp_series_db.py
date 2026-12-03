@@ -59,7 +59,6 @@ class GpSeriesDatabase:
                 ''')
                 cursor.execute(f"PRAGMA table_info({table})")
                 columns = [col[1] for col in cursor.fetchall()]
-                # Миграции старых полей
                 for col, col_type in [
                     ('shipped_by', 'TEXT'), ('shipped_date', 'TEXT'), ('shipped_time', 'TEXT'),
                     ('shipment_date', 'TEXT'),
@@ -69,7 +68,6 @@ class GpSeriesDatabase:
                     if col not in columns:
                         cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
 
-                # Оздоровление чисел
                 cursor.execute(
                     f"UPDATE {table} SET pallets = 0 WHERE typeof(pallets) = 'text' AND pallets NOT GLOB '*[0-9]*'")
                 cursor.execute(
@@ -97,7 +95,6 @@ class GpSeriesDatabase:
             cursor = conn.cursor()
 
             if filter_type == 'qc_pending':
-                # П.6a: shipped = 0 AND (отбор=0 OR списание=0)
                 cursor.execute(f"""
                     SELECT * FROM {table_name} 
                     WHERE shipped = 0 
@@ -105,7 +102,6 @@ class GpSeriesDatabase:
                     ORDER BY {sort_column} {order}
                 """)
             elif filter_type == 'ul_pending':
-                # П.4: неотгруженные, удовлетворяющие критериям
                 cursor.execute(f"""
                     SELECT * FROM {table_name} 
                     WHERE shipped = 0 
@@ -225,11 +221,7 @@ class GpSeriesDatabase:
         except Exception as e:
             return False, f"Ошибка при отгрузке: {str(e)}", 0, 0
 
-    # =========================================================================
-    # П.7: ЭКСПОРТ / ИМПОРТ (round-trip)
-    # =========================================================================
     def export_to_excel(self, table_name, save_dir):
-        """Выгружает ВСЮ таблицу в Excel (все колонки, все записи). Возвращает (filepath, count)."""
         rows = []
         with self.get_connection() as conn:
             cursor = conn.cursor()
@@ -271,10 +263,6 @@ class GpSeriesDatabase:
         return filepath, len(rows)
 
     def import_from_excel_roundtrip(self, filepath, table_name):
-        """
-        П.7: Round-trip импорт: читает файл, сделанный export_to_excel (или совместимый),
-        обновляет/добавляет записи по (product_code, batch). Merge, не replace.
-        """
         try:
             wb = load_workbook(filepath, data_only=True)
             ws = wb.active
@@ -282,18 +270,29 @@ class GpSeriesDatabase:
             if ws.max_row < 2:
                 return False, "Файл пуст или не содержит данных.", 0, 0
 
-            # Заголовки (нормализуем — в нижний регистр, strip)
+            # Устойчивый поиск заголовков (ищем по вхождению подстроки)
             headers = {}
             for cell in ws[1]:
                 if cell.value is not None:
-                    headers[str(cell.value).strip().lower()] = cell.column
+                    # Приводим к нижнему регистру, убираем пробелы и BOM
+                    clean = str(cell.value).replace('\ufeff', '').strip().lower()
+                    headers[clean] = cell.column
+
+            def find_col(name):
+                # 1. Точное совпадение
+                if name in headers:
+                    return headers[name]
+                # 2. Вхождение подстроки (например, 'product_code' в 'product_code_123')
+                for h, idx in headers.items():
+                    if name in h:
+                        return idx
+                return None
 
             required = ['product_code', 'batch', 'name']
-            missing = [r for r in required if r not in headers]
+            missing = [r for r in required if find_col(r) is None]
             if missing:
                 return False, "Неверный формат файла. Отсутствуют колонки: " + ", ".join(missing), 0, 0
 
-            # Все возможные поля, которые читаем
             all_fields = [
                 'manufacture_date', 'product_code', 'batch', 'name', 'storage_temp', 'humidity',
                 'qc_stock', 'free_stock', 'blocked_stock', 'expiry_date', 'palletization', 'pallets',
@@ -310,7 +309,7 @@ class GpSeriesDatabase:
                     continue
 
                 def cell_val(field, default=None):
-                    idx = headers.get(field)
+                    idx = find_col(field)
                     if not idx:
                         return default
                     v = ws.cell(row=r, column=idx).value
@@ -405,9 +404,6 @@ class GpSeriesDatabase:
             traceback.print_exc()
             return False, f"Ошибка при чтении файла: {str(e)}", 0, 0
 
-    # =========================================================================
-    # ИМПОРТ ИЗ ВЫГРУЗКИ SAP (существующий, без изменений)
-    # =========================================================================
     def import_from_excel(self, filepath, table_name, materials_db):
         try:
             wb = load_workbook(filepath, data_only=True)
