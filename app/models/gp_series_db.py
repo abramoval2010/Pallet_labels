@@ -131,7 +131,6 @@ class GpSeriesDatabase:
         with self.get_connection() as conn:
             cursor = conn.cursor()
 
-            # ИСПРАВЛЕНИЕ: добавлено shipped = 0 во все ветки, где это нужно
             if filter_type == 'qc_pending':
                 where_clause = "AND shipped = 0 AND (sampling_done = 0 OR sap_writeoff_done = 0)"
             elif filter_type == 'ul_pending':
@@ -554,17 +553,16 @@ class GpSeriesDatabase:
                 existing = self.get_by_product_and_batch(table_name, product_code, batch)
 
                 if existing:
+                    # === НОВАЯ ЛОГИКА ОБНОВЛЕНИЯ ===
+                    # Обновляем ТОЛЬКО: free_stock, qc_stock, blocked_stock, palletization, pallets.
+                    # Поля sampling_done, sap_writeoff_done, ul_status, storage_temp, humidity, name
+                    # остаются прежними (не трогаем).
                     update_data = {
                         'qc_stock': qc_stock,
                         'free_stock': free_stock,
                         'blocked_stock': blocked_stock,
-                        'storage_temp': temp,
-                        'humidity': hum,
                         'palletization': palletization,
                         'pallets': pallets,
-                        'ul_status': auto_ul_status,
-                        'sampling_done': auto_sampling,
-                        'sap_writeoff_done': auto_sap_writeoff
                     }
                     self.update_series(table_name, existing['id'], update_data)
                     updated_count += 1

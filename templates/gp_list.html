@@ -189,6 +189,8 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             {% if session.user_rights == 'Уполномоченное лицо' %}
                 {% if current_filter == 'shipped' %}
                 <a href="{{ url_for('gp_series.list_gp', filter='ul_pending') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад к выпуску</a>
+                {% elif current_filter == 'qc_pending' %}
+                <a href="{{ url_for('gp_series.list_gp', filter='ul_pending') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад к выпуску</a>
                 {% else %}
                 <a href="{{ url_for('gp_series.list_gp', filter='shipped') }}" class="btn btn-secondary" style="font-size: 14px;">📦 Отгруженные серии</a>
                 <div class="bulk-ul-box" style="margin-left: 10px;">
@@ -205,14 +207,24 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                 {% endif %}
             {% endif %}
 
+            <!-- П.5 и П.6: кнопки для Мастера/Оператора ГП (и админов) -->
+            {% if session.user_rights not in ['Контрольный мастер', 'Уполномоченное лицо'] %}
+                {% if current_filter == 'qc_pending' %}
+                <a href="{{ url_for('gp_series.list_gp', filter='available') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад на склад</a>
+                {% elif current_filter == 'ul_pending' %}
+                <a href="{{ url_for('gp_series.list_gp', filter='available') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад на склад</a>
+                {% else %}
+                <a href="{{ url_for('gp_series.list_gp', filter='qc_pending') }}" class="btn btn-secondary" style="font-size: 14px;">🔬 Экран контрольных мастеров</a>
+                <a href="{{ url_for('gp_series.list_gp', filter='ul_pending') }}" class="btn btn-secondary" style="font-size: 14px; margin-left: 10px;">📋 Экран уполномоченных лиц</a>
+                {% endif %}
+            {% endif %}
+
             <button type="button" class="btn btn-secondary" style="font-size: 12px;" onclick="resetColumnWidths()" title="Вернуть ширину столбцов по умолчанию">
                 ↔ Сбросить ширину
             </button>
 
-            <!-- П.2: кнопка "На главную" -->
             <a href="/" class="btn btn-primary" style="font-size: 12px;">🏠 На главную</a>
 
-            <!-- П.2: кнопка "Отгруженные серии" (крайне правая) для УЛ и КМ -->
             {% if session.user_rights in ['Уполномоченное лицо', 'Контрольный мастер'] and current_filter != 'shipped' %}
                 <a href="{{ url_for('gp_series.list_gp', filter='shipped') }}" class="btn btn-secondary" style="font-size: 12px; margin-left: 10px;">📦 Отгруженные серии</a>
             {% endif %}
