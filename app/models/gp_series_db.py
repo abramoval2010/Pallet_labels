@@ -535,6 +535,13 @@ class GpSeriesDatabase:
                     hum = '0-65%'
                     palletization = 0
 
+                # Рассчитываем число палет только для новых серий
+                total_stock = free_stock + qc_stock + blocked_stock
+                if palletization > 0:
+                    pallets = math.ceil(total_stock / palletization)
+                else:
+                    pallets = 0
+
                 auto_sampling = 1 if free_stock > 0 else 0
                 auto_sap_writeoff = 1 if free_stock > 0 else 0
 
@@ -558,6 +565,7 @@ class GpSeriesDatabase:
                     self.update_series(table_name, existing['id'], update_data)
                     updated_count += 1
                 else:
+                    # Для новой серии записываем рассчитанные палеты
                     with self.get_connection() as conn:
                         cursor = conn.cursor()
                         cursor.execute(f'''
@@ -565,9 +573,9 @@ class GpSeriesDatabase:
                                 manufacture_date, product_code, batch, name, storage_temp, humidity,
                                 qc_stock, free_stock, blocked_stock, expiry_date, palletization, pallets,
                                 sampling_done, sap_writeoff_done, ul_status, shipped, comments
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, '')
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '')
                         ''', (manuf_date, product_code, batch, name, temp, hum, qc_stock, free_stock, blocked_stock,
-                              expiry_date, palletization, auto_sampling, auto_sap_writeoff, auto_ul_status))
+                              expiry_date, palletization, pallets, auto_sampling, auto_sap_writeoff, auto_ul_status))
                         conn.commit()
                         imported_count += 1
 
