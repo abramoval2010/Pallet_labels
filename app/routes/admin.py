@@ -5,6 +5,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, Alignment, PatternFill
 from flask import current_app, Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, send_file
 from app.utils.decorators import manager_required, admin_required
+from app.services.transport_generator import generate_transport_docx
 
 # Создаем Blueprint
 admin_bp = Blueprint('admin', __name__)
@@ -13,7 +14,6 @@ admin_bp = Blueprint('admin', __name__)
 @admin_bp.route('/admin')
 @manager_required
 def admin_panel():
-    """Панель администратора"""
     try:
         db = current_app.config.get('db')
         users = db.get_all_users()
@@ -165,14 +165,9 @@ def get_user_data(login):
     return jsonify({'success': False, 'error': 'Пользователь не найден'})
 
 
-# =========================================================================
-# МАРШРУТЫ ДЛЯ ТРАНСПОРТНЫХ ЗАЯВОК И СКРЫТОГО АУДИТА
-# =========================================================================
-
 @admin_bp.route('/admin/login_audit')
 @admin_required
 def login_audit():
-    """Скрытая таблица логов входа (паролей)"""
     db = current_app.config.get('db')
     logs = db.get_login_audit(100)
     return render_template('login_audit.html', logs=logs)
@@ -181,7 +176,6 @@ def login_audit():
 @admin_bp.route('/admin/transport/<table_mode>')
 @admin_required
 def transport_admin(table_mode):
-    """Просмотр и редактирование транспортных заявок (рабочая или учебная)"""
     if table_mode not in ['working', 'training']:
         flash('Неверный тип таблицы', 'danger')
         return redirect(url_for('admin.admin_panel'))
@@ -196,7 +190,6 @@ def transport_admin(table_mode):
 @admin_bp.route('/admin/transport/update/<table_mode>/<int:req_id>', methods=['POST'])
 @admin_required
 def transport_update(table_mode, req_id):
-    """Обновление заявки (все поля, включая новые)"""
     if table_mode not in ['working', 'training']:
         flash('Неверный тип таблицы', 'danger')
         return redirect(url_for('admin.admin_panel'))
@@ -238,7 +231,6 @@ def transport_update(table_mode, req_id):
 @admin_bp.route('/admin/transport/delete/<table_mode>/<int:req_id>', methods=['POST'])
 @admin_required
 def transport_delete(table_mode, req_id):
-    """Удаление заявки"""
     if table_mode not in ['working', 'training']:
         flash('Неверный тип таблицы', 'danger')
         return redirect(url_for('admin.admin_panel'))
@@ -251,10 +243,55 @@ def transport_delete(table_mode, req_id):
     return redirect(url_for('admin.transport_admin', table_mode=table_mode))
 
 
+@admin_bp.route('/admin/transport/download_docx/<table_mode>/<int:req_id>')
+@admin_required
+def transport_download_docx(table_mode, req_id):
+    """П.2: Повторное формирование бланка заявки (.docx) по сохранённой заявке."""
+    if table_mode not in ['working', 'training']:
+        flash('Неверный тип таблицы', 'danger')
+        return redirect(url_for('admin.admin_panel'))
+
+    transport_db = current_app.config.get('transport_db')
+    table_name = f"transport_{table_mode}"
+    req = transport_db.get_request_by_id(table_name, req_id)
+    if not req:
+        flash('Заявка не найдена', 'danger')
+        return redirect(url_for('admin.transport_admin', table_mode=table_mode))
+
+    try:
+        # Определяем направление (route_name) по отправителю/получателю — простая эвристика.
+        # По умолчанию — 'РТЭ Вольгинский - Доминанта'.
+        route_name = 'РТЭ Вольгинский - Доминанта'
+        sender = (req.get('sender') or '').lower()
+        receiver = (req.get('receiver') or '').lower()
+        if 'доминант' in sender and 'вольгин' in receiver:
+            route_name = 'РТЭ Доминанта - Вольгинский'
+
+        data = dict(req)
+        data['route_name'] = route_name
+
+        save_dir = tempfile.mkdtemp()
+        filepath, filename = generate_transport_docx(data, save_dir)
+        db = current_app.config.get('db')
+        db.log_action(session['user'], 'TRANSPORT_DOWNLOAD_DOCX',
+                      f"Сформирован бланк заявки №{req.get('order_number')} ({table_mode}).")
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=filename,
+            mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        )
+    except Exception as e:
+        print(f"Ошибка при формировании бланка: {e}")
+        import traceback
+        traceback.print_exc()
+        flash(f'Ошибка при формировании бланка: {str(e)}', 'danger')
+        return redirect(url_for('admin.transport_admin', table_mode=table_mode))
+
+
 @admin_bp.route('/admin/transport/export/<table_mode>')
 @admin_required
 def transport_export(table_mode):
-    """Выгрузка транспортных заявок в Excel"""
     if table_mode not in ['working', 'training']:
         flash('Неверный тип таблицы', 'danger')
         return redirect(url_for('admin.admin_panel'))
@@ -267,7 +304,6 @@ def transport_export(table_mode):
     ws = wb.active
     ws.title = f"Заявки ({table_mode})"
 
-    # Заголовки
     headers = [
         ('id', 'ID'), ('order_number', 'Номер поручения'), ('order_date', 'Дата поручения'),
         ('sender', 'Отправитель'), ('loading_place', 'Место подачи'), ('loading_contact', 'Контакт на загрузке'),
@@ -289,18 +325,15 @@ def transport_export(table_mode):
         cell.fill = header_fill
         cell.alignment = header_alignment
 
-    # Данные
     for row_idx, req in enumerate(requests, 2):
         for col_num, (key, _) in enumerate(headers, 1):
             val = req.get(key, '')
-            # Если это дата в формате YYYY-MM-DD, переворачиваем в DD.MM.YYYY
             if key in ['order_date', 'supply_date', 'delivery_date'] and val:
                 parts = str(val).split('-')
                 if len(parts) == 3:
                     val = f"{parts[2]}.{parts[1]}.{parts[0]}"
             ws.cell(row=row_idx, column=col_num, value=val)
 
-    # Автоширина колонок
     for col in ws.columns:
         max_length = max(len(str(cell.value or '')) for cell in col)
         ws.column_dimensions[col[0].column_letter].width = min(max_length + 2, 50)

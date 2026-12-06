@@ -65,7 +65,6 @@ class TransportDatabase:
             conn.commit()
 
     def copy_working_to_training(self):
-        """Копирует все записи из рабочей таблицы в учебную (предварительно очищая учебную)"""
         with self.get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM transport_training")
@@ -91,11 +90,6 @@ class TransportDatabase:
             return True
 
     def get_max_order_number(self, table_name):
-        """
-        Возвращает максимальный числовой номер заявки в таблице.
-        Вместо того чтобы полагаться на дату создания (ID), мы сканируем
-        все номера и извлекаем из них числа (например, из "139/1" берется 139).
-        """
         with self.get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(f"SELECT order_number FROM {table_name}")
@@ -153,6 +147,13 @@ class TransportDatabase:
 
             res.sort(key=sort_key, reverse=True)
             return res
+
+    def get_request_by_id(self, table_name, req_id):
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(f"SELECT * FROM {table_name} WHERE id = ?", (req_id,))
+            row = cursor.fetchone()
+            return dict(row) if row else None
 
     def update_request(self, table_name, req_id, data):
         with self.get_connection() as conn:
