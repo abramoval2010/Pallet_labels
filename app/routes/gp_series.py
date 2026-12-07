@@ -208,13 +208,10 @@ def list_gp():
     req_filter = request.args.get('filter', None)
 
     if session.get('user_rights') == 'Контрольный мастер':
-        # П.4: КМ может заходить на qc_pending, ul_pending и shipped (просмотр)
         filter_type = req_filter if req_filter in ('qc_pending', 'ul_pending', 'shipped') else 'qc_pending'
     elif session.get('user_rights') == 'Уполномоченное лицо':
-        # П.5: УЛ может заходить на ul_pending, shipped, qc_pending (просмотр)
         filter_type = req_filter if req_filter in ('ul_pending', 'shipped', 'qc_pending') else 'ul_pending'
     else:
-        # Мастер/оператор ГП (и админы/менеджеры) видят все вкладки
         filter_type = request.args.get('filter', 'available')
         if filter_type not in ['available', 'can_ship', 'shipped', 'qc_pending', 'ul_pending']:
             filter_type = 'available'
@@ -332,16 +329,20 @@ def save_ul_changes():
                 ul_status = change['ul_status']
                 data['ul_status'] = ul_status
 
+                # При смене статуса двигаем только free_stock и blocked_stock (и qc_stock).
+                # restricted_stock не трогаем (остается как есть).
                 if ul_status in ['Свободное использование', 'Блок']:
                     with gp_db.get_connection() as conn:
                         cursor = conn.cursor()
-                        cursor.execute(f"SELECT qc_stock, free_stock, blocked_stock FROM {table_name} WHERE id = ?",
-                                       (series_id,))
+                        cursor.execute(
+                            f"SELECT qc_stock, free_stock, blocked_stock, restricted_stock FROM {table_name} WHERE id = ?",
+                            (series_id,))
                         row = cursor.fetchone()
                         if row:
                             qc = row['qc_stock'] or 0
                             free = row['free_stock'] or 0
                             block = row['blocked_stock'] or 0
+                            # restricted не прибавляем к total, чтобы не переносить его
                             total = qc + free + block
 
                             if ul_status == 'Свободное использование':
@@ -547,6 +548,7 @@ def update_all(series_id):
             'humidity': request.form.get('humidity'),
             'qc_stock': request.form.get('qc_stock', type=int),
             'free_stock': request.form.get('free_stock', type=int),
+            'restricted_stock': request.form.get('restricted_stock', type=int),
             'blocked_stock': request.form.get('blocked_stock', type=int),
             'expiry_date': request.form.get('expiry_date'),
             'palletization': request.form.get('palletization', type=int),

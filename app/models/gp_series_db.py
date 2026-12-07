@@ -39,6 +39,7 @@ class GpSeriesDatabase:
                         qc_stock INTEGER DEFAULT 0,
                         free_stock INTEGER DEFAULT 0,
                         blocked_stock INTEGER DEFAULT 0,
+                        restricted_stock INTEGER DEFAULT 0,
                         expiry_date TEXT NOT NULL,
                         palletization INTEGER,
                         pallets INTEGER,
@@ -64,6 +65,7 @@ class GpSeriesDatabase:
                     ('shipment_date', 'TEXT'),
                     ('sampling_datetime', 'TEXT'), ('sampling_master', 'TEXT'),
                     ('sap_writeoff_datetime', 'TEXT'), ('sap_writeoff_master', 'TEXT'),
+                    ('restricted_stock', 'INTEGER DEFAULT 0'),
                 ]:
                     if col not in columns:
                         cursor.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
@@ -87,6 +89,7 @@ class GpSeriesDatabase:
             'ul_status': 'ul_status',
             'sampling_done': 'sampling_done',
             'sap_writeoff_done': 'sap_writeoff_done',
+            'restricted_stock': 'restricted_stock',
             'id': 'id'
         }
         sort_column = allowed_sort_columns.get(sort_by, 'id')
@@ -235,7 +238,7 @@ class GpSeriesDatabase:
 
         headers = [
             'id', 'manufacture_date', 'product_code', 'batch', 'name', 'storage_temp', 'humidity',
-            'qc_stock', 'free_stock', 'blocked_stock', 'expiry_date', 'palletization', 'pallets',
+            'qc_stock', 'free_stock', 'blocked_stock', 'restricted_stock', 'expiry_date', 'palletization', 'pallets',
             'sampling_done', 'sap_writeoff_done', 'ul_status', 'shipped', 'comments',
             'shipped_by', 'shipped_date', 'shipped_time', 'shipment_date',
             'sampling_datetime', 'sampling_master', 'sap_writeoff_datetime', 'sap_writeoff_master',
@@ -336,6 +339,7 @@ class GpSeriesDatabase:
                     'qc_stock': to_int(cell_val('qc_stock')),
                     'free_stock': to_int(cell_val('free_stock')),
                     'blocked_stock': to_int(cell_val('blocked_stock')),
+                    'restricted_stock': to_int(cell_val('restricted_stock')),
                     'expiry_date': cell_val('expiry_date'),
                     'palletization': to_int(cell_val('palletization')),
                     'pallets': to_int(cell_val('pallets')),
@@ -364,15 +368,15 @@ class GpSeriesDatabase:
                         cursor.execute(f'''
                             INSERT INTO {table_name} (
                                 manufacture_date, product_code, batch, name, storage_temp, humidity,
-                                qc_stock, free_stock, blocked_stock, expiry_date, palletization, pallets,
+                                qc_stock, free_stock, blocked_stock, restricted_stock, expiry_date, palletization, pallets,
                                 sampling_done, sap_writeoff_done, ul_status, shipped, comments,
                                 shipped_by, shipped_date, shipped_time, shipment_date,
                                 sampling_datetime, sampling_master, sap_writeoff_datetime, sap_writeoff_master
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ''', (
                             data['manufacture_date'], data['product_code'], data['batch'], data['name'],
                             data['storage_temp'], data['humidity'], data['qc_stock'], data['free_stock'],
-                            data['blocked_stock'], data['expiry_date'], data['palletization'], data['pallets'],
+                            data['blocked_stock'], data['restricted_stock'], data['expiry_date'], data['palletization'], data['pallets'],
                             data['sampling_done'], data['sap_writeoff_done'], data['ul_status'], data['shipped'],
                             data['comments'], data['shipped_by'], data['shipped_date'], data['shipped_time'],
                             data['shipment_date'], data['sampling_datetime'], data['sampling_master'],
@@ -415,7 +419,8 @@ class GpSeriesDatabase:
                 'блокированный запас': 'blocked_stock',
                 'срок хранения или минимальный срок годно': 'expiry_date',
                 'дата изготовления': 'manufacture_date',
-                'краткий текст материала': 'name'
+                'краткий текст материала': 'name',
+                'запас в огр': 'restricted_stock'
             }
 
             col_indices = {}
@@ -428,11 +433,16 @@ class GpSeriesDatabase:
                         col_indices[var_name] = idx
                         found = True
                         break
-                if not found:
+                if not found and var_name != 'restricted_stock':
+                    # restricted_stock не обязателен, если нет — будет 0 или fallback (R)
                     found_errors.append(f"❌ Не найдена колонка: '{search_name}'")
 
             if found_errors:
                 return False, "Неверный формат файла:\n" + "\n".join(found_errors), 0, 0
+
+            # Fallback для restricted_stock — колонка R (18-я)
+            if 'restricted_stock' not in col_indices:
+                col_indices['restricted_stock'] = 18
 
             row_errors = []
             max_rows_to_check = min(ws.max_row, 100)
@@ -504,6 +514,7 @@ class GpSeriesDatabase:
                 free_stock = get_val('free_stock', 0)
                 qc_stock = get_val('qc_stock', 0)
                 blocked_stock = get_val('blocked_stock', 0)
+                restricted_stock = get_val('restricted_stock', 0)
 
                 def format_date(var_name):
                     idx = col_indices.get(var_name)
@@ -535,8 +546,8 @@ class GpSeriesDatabase:
                     hum = '0-65%'
                     palletization = 0
 
-                # Рассчитываем число палет только для новых серий
-                total_stock = free_stock + qc_stock + blocked_stock
+                # П.3: расчет палет с учетом restricted_stock
+                total_stock = free_stock + qc_stock + blocked_stock + restricted_stock
                 if palletization > 0:
                     pallets = math.ceil(total_stock / palletization)
                 else:
@@ -550,32 +561,37 @@ class GpSeriesDatabase:
                     auto_ul_status = 'Свободное использование'
                 elif free_stock == 0 and qc_stock == 0 and blocked_stock > 0:
                     auto_ul_status = 'Блок'
+                elif free_stock == 0 and qc_stock == 0 and blocked_stock == 0 and restricted_stock > 0:
+                    # П.4: авто-статус «Ограниченное использование»
+                    auto_ul_status = 'Ограниченное использование'
 
                 existing = self.get_by_product_and_batch(table_name, product_code, batch)
 
                 if existing:
-                    # Обновляем ТОЛЬКО: free_stock, qc_stock, blocked_stock, palletization.
-                    # Палеты (pallets), Отбор, Списание SAP, Статус УЛ, темп/влажность/название — не трогаем.
+                    # Обновляем остатки и палетизацию. Палеты не трогаем (П. из прошлого ТЗ).
                     update_data = {
                         'qc_stock': qc_stock,
                         'free_stock': free_stock,
                         'blocked_stock': blocked_stock,
+                        'restricted_stock': restricted_stock,
                         'palletization': palletization,
                     }
+                    # П.4: если попали в условие «только огр. использование» — обновляем статус
+                    if free_stock == 0 and qc_stock == 0 and blocked_stock == 0 and restricted_stock > 0:
+                        update_data['ul_status'] = 'Ограниченное использование'
                     self.update_series(table_name, existing['id'], update_data)
                     updated_count += 1
                 else:
-                    # Для новой серии записываем рассчитанные палеты
                     with self.get_connection() as conn:
                         cursor = conn.cursor()
                         cursor.execute(f'''
                             INSERT INTO {table_name} (
                                 manufacture_date, product_code, batch, name, storage_temp, humidity,
-                                qc_stock, free_stock, blocked_stock, expiry_date, palletization, pallets,
+                                qc_stock, free_stock, blocked_stock, restricted_stock, expiry_date, palletization, pallets,
                                 sampling_done, sap_writeoff_done, ul_status, shipped, comments
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '')
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '')
                         ''', (manuf_date, product_code, batch, name, temp, hum, qc_stock, free_stock, blocked_stock,
-                              expiry_date, palletization, pallets, auto_sampling, auto_sap_writeoff, auto_ul_status))
+                              restricted_stock, expiry_date, palletization, pallets, auto_sampling, auto_sap_writeoff, auto_ul_status))
                         conn.commit()
                         imported_count += 1
 

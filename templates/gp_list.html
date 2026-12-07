@@ -66,6 +66,7 @@ tr.row-green { background-color: #a5d6a7 !important; }
 .col-temp { width: 45px; }
 .col-free { width: 40px; }
 .col-qc { width: 40px; }
+.col-restricted { width: 40px; }
 .col-block { width: 40px; }
 .col-palletiz { width: 40px; }
 .col-pallet { width: 50px; }
@@ -82,6 +83,7 @@ tr.row-green { background-color: #a5d6a7 !important; }
     .col-temp { width: 50px; }
     .col-free { width: 45px; }
     .col-qc { width: 45px; }
+    .col-restricted { width: 45px; }
     .col-block { width: 45px; }
     .col-palletiz { width: 45px; }
     .col-pallet { width: 55px; }
@@ -207,7 +209,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                 {% endif %}
             {% endif %}
 
-            <!-- П.5 и П.6: кнопки для Мастера/Оператора ГП (и админов) -->
             {% if session.user_rights not in ['Контрольный мастер', 'Уполномоченное лицо'] %}
                 {% if current_filter == 'qc_pending' %}
                 <a href="{{ url_for('gp_series.list_gp', filter='available') }}" class="btn btn-secondary" style="font-size: 14px;">↩️ Назад на склад</a>
@@ -229,11 +230,9 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                 <a href="{{ url_for('gp_series.list_gp', filter='shipped') }}" class="btn btn-secondary" style="font-size: 12px; margin-left: 10px;">📦 Отгруженные серии</a>
             {% endif %}
 
-            {% if current_filter != 'shipped' %}
             <div class="search-series-box" style="margin-left: 10px;">
                 <input type="text" id="seriesSearch" placeholder="🔎 Поиск серии (материал / наименование / партия)" oninput="filterSeriesTable()">
             </div>
-            {% endif %}
         </div>
     </h1>
 
@@ -311,6 +310,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <th class="col-temp">Темп.</th>
                     <th class="col-free">Своб. запас</th>
                     <th class="col-qc">На контр.</th>
+                    <th class="col-restricted">Огр. использование</th>
                     <th class="col-block">Блок.</th>
                     <th class="sortable col-pallet" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='pallets', sort_order=('asc' if current_sort_by == 'pallets' and current_sort_order == 'desc' else 'desc')) }}'">
                         Палет <span class="sort-icon">{{ '↑' if current_sort_by == 'pallets' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'pallets' else '↕') }}</span>
@@ -341,6 +341,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     {{ sort_header('Темп.', 'storage_temp', 'col-temp') }}
                     <th class="col-free">Своб. запас</th>
                     <th class="col-qc">На контр.</th>
+                    <th class="col-restricted">Огр. использование</th>
                     <th class="col-block">Блок.</th>
                     {{ sort_header('Палетиз.', 'palletization', 'col-palletiz') }}
                     {{ sort_header('Палет', 'pallets', 'col-pallet') }}
@@ -380,6 +381,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <td class="col-temp">{{ item.storage_temp }}</td>
                     <td class="col-free">{{ item.free_stock }}</td>
                     <td class="col-qc">{{ item.qc_stock }}</td>
+                    <td class="col-restricted">{{ item.restricted_stock }}</td>
                     <td class="col-block">{{ item.blocked_stock }}</td>
                     <td class="col-pallet">
                         {% if user_rights == 'Администратор' %}
@@ -421,6 +423,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <td class="col-temp">{{ item.storage_temp }}</td>
                     <td class="col-free">{{ item.free_stock }}</td>
                     <td class="col-qc">{{ item.qc_stock }}</td>
+                    <td class="col-restricted">{{ item.restricted_stock }}</td>
                     <td class="col-block">{{ item.blocked_stock }}</td>
                     <td class="col-palletiz">{{ item.palletization }}</td>
                     <td class="col-pallet">
@@ -506,6 +509,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             </div>
             <div><label>Свободный</label><input type="number" name="free_stock" id="e_free_stock" class="form-control"></div>
             <div><label>На контроле</label><input type="number" name="qc_stock" id="e_qc_stock" class="form-control"></div>
+            <div><label>Огр. использование</label><input type="number" name="restricted_stock" id="e_restricted_stock" class="form-control"></div>
             <div><label>Блок.</label><input type="number" name="blocked_stock" id="e_blocked_stock" class="form-control"></div>
             <div><label>Палетизация</label><input type="number" name="palletization" id="e_palletization" class="form-control"></div>
             <div><label>Палет</label><input type="number" name="pallets" id="e_pallets" class="form-control"></div>
@@ -964,6 +968,7 @@ window.editFullRow = function(item) {
     document.getElementById('e_batch').value = item.batch; document.getElementById('e_name').value = item.name;
     document.getElementById('e_manufacture_date').value = item.manufacture_date; document.getElementById('e_expiry_date').value = item.expiry_date;
     document.getElementById('e_free_stock').value = item.free_stock; document.getElementById('e_qc_stock').value = item.qc_stock;
+    document.getElementById('e_restricted_stock').value = item.restricted_stock !== undefined ? item.restricted_stock : 0;
     document.getElementById('e_blocked_stock').value = item.blocked_stock; document.getElementById('e_palletization').value = item.palletization;
     document.getElementById('e_pallets').value = item.pallets; document.getElementById('e_sampling_done').checked = item.sampling_done === 1;
     document.getElementById('e_sap_writeoff_done').checked = item.sap_writeoff_done === 1; document.getElementById('e_shipped').checked = item.shipped === 1;
