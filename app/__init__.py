@@ -76,7 +76,10 @@ def create_app():
     # =========================================================================
     # 2. ДИРЕКТОРИИ ПРИЛОЖЕНИЯ
     # =========================================================================
-    app_data_dir = get_app_data_dir()
+    if os.environ.get('RENDER'):
+        app_data_dir = '/var/data'
+    else:
+        app_data_dir = get_app_data_dir()
     generated_labels_dir = os.path.join(app_data_dir, 'generated_labels')
 
     os.makedirs(generated_labels_dir, exist_ok=True)

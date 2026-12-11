@@ -231,7 +231,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             {% endif %}
 
             <div class="search-series-box" style="margin-left: 10px;">
-                <input type="text" id="seriesSearch" placeholder="🔎 Поиск серии (материал / наименование / партия)" oninput="filterSeriesTable()">
+                <input type="text" id="seriesSearch" placeholder="🔎 Поиск серии (материал / наименование / партия / комментарий)" oninput="filterSeriesTable()">
             </div>
         </div>
     </h1>
@@ -304,10 +304,16 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <th class="sortable col-name" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='name', sort_order=('asc' if current_sort_by == 'name' and current_sort_order == 'desc' else 'desc')) }}'">
                         Наименование <span class="sort-icon">{{ '↑' if current_sort_by == 'name' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'name' else '↕') }}</span>
                     </th>
-                    <th class="col-batch">Партия</th>
-                    <th class="col-date">Дата изг.</th>
+                    <th class="sortable col-batch" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='batch', sort_order=('asc' if current_sort_by == 'batch' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Партия <span class="sort-icon">{{ '↑' if current_sort_by == 'batch' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'batch' else '↕') }}</span>
+                    </th>
+                    <th class="sortable col-date" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='manufacture_date', sort_order=('asc' if current_sort_by == 'manufacture_date' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Дата изг. <span class="sort-icon">{{ '↑' if current_sort_by == 'manufacture_date' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'manufacture_date' else '↕') }}</span>
+                    </th>
                     <th class="col-expiry">Срок хр.</th>
-                    <th class="col-temp">Темп.</th>
+                    <th class="sortable col-temp" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='storage_temp', sort_order=('asc' if current_sort_by == 'storage_temp' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Темп. <span class="sort-icon">{{ '↑' if current_sort_by == 'storage_temp' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'storage_temp' else '↕') }}</span>
+                    </th>
                     <th class="col-free">Своб. запас</th>
                     <th class="col-qc">На контр.</th>
                     <th class="col-restricted">Огр. использование</th>
@@ -315,12 +321,21 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <th class="sortable col-pallet" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='pallets', sort_order=('asc' if current_sort_by == 'pallets' and current_sort_order == 'desc' else 'desc')) }}'">
                         Палет <span class="sort-icon">{{ '↑' if current_sort_by == 'pallets' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'pallets' else '↕') }}</span>
                     </th>
-                    <th class="col-ul">Статус УЛ</th>
+                    <th class="sortable col-ul" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='ul_status', sort_order=('asc' if current_sort_by == 'ul_status' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Статус УЛ <span class="sort-icon">{{ '↑' if current_sort_by == 'ul_status' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'ul_status' else '↕') }}</span>
+                    </th>
                     <th class="col-ul">Статус отгрузки</th>
-                    <th class="col-mid">ФИО мастера</th>
-                    <th class="col-date">Добавлено к отгрузке</th>
+                    <th class="sortable col-mid" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='shipped_by', sort_order=('asc' if current_sort_by == 'shipped_by' and current_sort_order == 'desc' else 'desc')) }}'">
+                        ФИО мастера <span class="sort-icon">{{ '↑' if current_sort_by == 'shipped_by' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'shipped_by' else '↕') }}</span>
+                    </th>
+                    <th class="sortable col-date" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='shipped_date', sort_order=('asc' if current_sort_by == 'shipped_date' and current_sort_order == 'desc' else 'desc')) }}'">
+                        Добавлено к отгрузке <span class="sort-icon">{{ '↑' if current_sort_by == 'shipped_date' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'shipped_date' else '↕') }}</span>
+                    </th>
                     <th class="col-date">Дата отгрузки</th>
                     <th class="col-comment">Комментарии</th>
+                    {% if user_rights == 'Администратор' %}
+                    <th class="col-action">Действие</th>
+                    {% endif %}
                 </tr>
                 {% else %}
                 <tr>
@@ -370,6 +385,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     data-product="{{ item.product_code }}"
                     data-name="{{ item.name|lower }}"
                     data-batch="{{ item.batch }}"
+                    data-comment="{{ (item.comments or '')|lower }}"
                     data-ul-status="{{ item.ul_status }}">
                     {% if current_filter == 'shipped' %}
                     <!-- Верстка для отгруженных -->
@@ -408,6 +424,11 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                             {{ item.comments or '-' }}
                         {% endif %}
                     </td>
+                    {% if user_rights == 'Администратор' %}
+                    <td class="col-action">
+                        <button type="button" class="btn btn-warning btn-sm" onclick='editFullRow({{ item|tojson|safe }})'>✏️ Изменить</button>
+                    </td>
+                    {% endif %}
                     {% else %}
                     <!-- Верстка для остальных экранов -->
                     <td class="col-check">
@@ -678,7 +699,8 @@ function filterSeriesTable() {
         const product = (tr.dataset.product || '').toLowerCase();
         const name = (tr.dataset.name || '').toLowerCase();
         const batch = (tr.dataset.batch || '').toLowerCase();
-        const match = product.includes(q) || name.includes(q) || batch.includes(q);
+        const comment = (tr.dataset.comment || '').toLowerCase();
+        const match = product.includes(q) || name.includes(q) || batch.includes(q) || comment.includes(q);
         tr.style.display = match ? '' : 'none';
     });
 }

@@ -90,6 +90,8 @@ class GpSeriesDatabase:
             'sampling_done': 'sampling_done',
             'sap_writeoff_done': 'sap_writeoff_done',
             'restricted_stock': 'restricted_stock',
+            'shipped_by': 'shipped_by',  # ФИО мастера
+            'shipped_date': 'shipped_date',  # Добавлено к отгрузке
             'id': 'id'
         }
         sort_column = allowed_sort_columns.get(sort_by, 'id')
