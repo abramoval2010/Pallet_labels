@@ -14,9 +14,11 @@ class TransportDatabase:
 
     @contextmanager
     def get_connection(self):
-        conn = sqlite3.connect(self.db_file)
+        conn = sqlite3.connect(self.db_file, timeout=30)
         conn.row_factory = sqlite3.Row
         try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
             yield conn
         finally:
             conn.close()
