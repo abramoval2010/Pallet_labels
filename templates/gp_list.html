@@ -117,6 +117,12 @@ tr.row-green { background-color: #a5d6a7 !important; }
 .bulk-ul-box select { padding: 6px 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 12px; background: white; cursor: pointer; }
 .bulk-ul-box select:focus { outline: none; border-color: #2196f3; }
 
+/* П.2: фильтр по дате отгрузки */
+.date-filter-box { display: flex; align-items: center; gap: 8px; }
+.date-filter-box label { font-size: 12px; color: #333; font-weight: 500; white-space: nowrap; }
+.date-filter-box select, .date-filter-box input { padding: 6px 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 12px; background: white; }
+.date-filter-box select:focus, .date-filter-box input:focus { outline: none; border-color: #2196f3; }
+
 .th-resizer { position: absolute; top: 0; right: -3px; width: 6px; height: 100%; cursor: col-resize; user-select: none; z-index: 20; }
 .th-resizer:hover, .th-resizer.dragging { background: rgba(255, 255, 255, 0.35); }
 body.col-resizing { cursor: col-resize !important; user-select: none !important; }
@@ -231,7 +237,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
             {% endif %}
 
             <div class="search-series-box" style="margin-left: 10px;">
-                <input type="text" id="seriesSearch" placeholder="🔎 Поиск серии (материал / наименование / партия / комментарий)" oninput="filterSeriesTable()">
+                <input type="text" id="seriesSearch" placeholder="🔎 Поиск (материал / наименование / партия / коммент.)" oninput="filterSeriesTable()">
             </div>
         </div>
     </h1>
@@ -290,47 +296,52 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         <button type="button" class="btn btn-settings" style="font-size: 12px;" onclick="document.getElementById('roundtripImportInput').click()">📥 Импорт</button>
         <input type="file" id="roundtripImportInput" accept=".xlsx,.xls" style="display:none" onchange="uploadRoundtripImport(this)">
         {% endif %}
+
+        {% if current_filter == 'shipped' %}
+        <!-- П.2: фильтр по дате отгрузки -->
+        <div class="date-filter-box" style="margin-left: 15px;">
+            <label for="shippedDateMode">Фильтр по дате отгрузки:</label>
+            <select id="shippedDateMode" onchange="onDateModeChange()">
+                <option value="none">БЕЗ ФИЛЬТРА</option>
+                <option value="today">СЕГОДНЯ</option>
+                <option value="tomorrow">ЗАВТРА</option>
+                <option value="custom">ВЫБЕРИТЕ ДАТУ</option>
+            </select>
+            <input type="date" id="shippedDateFilterInput" style="display:none;" onchange="applyDateFilter()">
+        </div>
+        {% endif %}
     </div>
     {% endif %}
+
+    <!-- МАКРОС ДЛЯ СОРТИРУЕМЫХ ЗАГОЛОВКОВ -->
+    {% macro sort_header(title, column, width_class) %}
+        {% set next_order = 'asc' if current_sort_by == column and current_sort_order == 'desc' else 'desc' %}
+        {% set icon = '↑' if current_sort_by == column and current_sort_order == 'asc' else ('↓' if current_sort_by == column else '↕') %}
+        <th class="sortable {{ width_class }}" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by=column, sort_order=next_order) }}'">
+            {{ title }} <span class="sort-icon">{{ icon }}</span>
+        </th>
+    {% endmacro %}
 
     <div class="table-wrapper">
         <table id="gpTable">
             <thead>
                 {% if current_filter == 'shipped' %}
                 <tr>
-                    <th class="sortable col-material" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='product_code', sort_order=('asc' if current_sort_by == 'product_code' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Материал <span class="sort-icon">{{ '↑' if current_sort_by == 'product_code' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'product_code' else '↕') }}</span>
-                    </th>
-                    <th class="sortable col-name" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='name', sort_order=('asc' if current_sort_by == 'name' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Наименование <span class="sort-icon">{{ '↑' if current_sort_by == 'name' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'name' else '↕') }}</span>
-                    </th>
-                    <th class="sortable col-batch" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='batch', sort_order=('asc' if current_sort_by == 'batch' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Партия <span class="sort-icon">{{ '↑' if current_sort_by == 'batch' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'batch' else '↕') }}</span>
-                    </th>
-                    <th class="sortable col-date" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='manufacture_date', sort_order=('asc' if current_sort_by == 'manufacture_date' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Дата изг. <span class="sort-icon">{{ '↑' if current_sort_by == 'manufacture_date' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'manufacture_date' else '↕') }}</span>
-                    </th>
+                    {{ sort_header('Материал', 'product_code', 'col-material') }}
+                    {{ sort_header('Наименование', 'name', 'col-name') }}
+                    {{ sort_header('Партия', 'batch', 'col-batch') }}
+                    {{ sort_header('Дата изг.', 'manufacture_date', 'col-date') }}
                     <th class="col-expiry">Срок хр.</th>
-                    <th class="sortable col-temp" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='storage_temp', sort_order=('asc' if current_sort_by == 'storage_temp' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Темп. <span class="sort-icon">{{ '↑' if current_sort_by == 'storage_temp' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'storage_temp' else '↕') }}</span>
-                    </th>
+                    {{ sort_header('Темп.', 'storage_temp', 'col-temp') }}
                     <th class="col-free">Своб. запас</th>
                     <th class="col-qc">На контр.</th>
                     <th class="col-restricted">Огр. использование</th>
                     <th class="col-block">Блок.</th>
-                    <th class="sortable col-pallet" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='pallets', sort_order=('asc' if current_sort_by == 'pallets' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Палет <span class="sort-icon">{{ '↑' if current_sort_by == 'pallets' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'pallets' else '↕') }}</span>
-                    </th>
-                    <th class="sortable col-ul" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='ul_status', sort_order=('asc' if current_sort_by == 'ul_status' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Статус УЛ <span class="sort-icon">{{ '↑' if current_sort_by == 'ul_status' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'ul_status' else '↕') }}</span>
-                    </th>
+                    {{ sort_header('Палет', 'pallets', 'col-pallet') }}
+                    {{ sort_header('Статус УЛ', 'ul_status', 'col-ul') }}
                     <th class="col-ul">Статус отгрузки</th>
-                    <th class="sortable col-mid" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='shipped_by', sort_order=('asc' if current_sort_by == 'shipped_by' and current_sort_order == 'desc' else 'desc')) }}'">
-                        ФИО мастера <span class="sort-icon">{{ '↑' if current_sort_by == 'shipped_by' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'shipped_by' else '↕') }}</span>
-                    </th>
-                    <th class="sortable col-date" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by='shipped_date', sort_order=('asc' if current_sort_by == 'shipped_date' and current_sort_order == 'desc' else 'desc')) }}'">
-                        Добавлено к отгрузке <span class="sort-icon">{{ '↑' if current_sort_by == 'shipped_date' and current_sort_order == 'asc' else ('↓' if current_sort_by == 'shipped_date' else '↕') }}</span>
-                    </th>
+                    {{ sort_header('ФИО мастера', 'shipped_by', 'col-mid') }}
+                    {{ sort_header('Добавлено к отгрузке', 'shipped_date', 'col-date') }}
                     <th class="col-date">Дата отгрузки</th>
                     <th class="col-comment">Комментарии</th>
                     {% if user_rights == 'Администратор' %}
@@ -339,14 +350,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                 </tr>
                 {% else %}
                 <tr>
-                    {% macro sort_header(title, column, width_class) %}
-                        {% set next_order = 'asc' if current_sort_by == column and current_sort_order == 'desc' else 'desc' %}
-                        {% set icon = '↑' if current_sort_by == column and current_sort_order == 'asc' else ('↓' if current_sort_by == column else '↕') %}
-                        <th class="sortable {{ width_class }}" onclick="window.location.href='{{ url_for('gp_series.list_gp', filter=current_filter, sort_by=column, sort_order=next_order) }}'">
-                            {{ title }} <span class="sort-icon">{{ icon }}</span>
-                        </th>
-                    {% endmacro %}
-
                     <th class="col-check">✓</th>
                     {{ sort_header('Материал', 'product_code', 'col-material') }}
                     {{ sort_header('Наименование', 'name', 'col-name') }}
@@ -386,7 +389,11 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     data-name="{{ item.name|lower }}"
                     data-batch="{{ item.batch }}"
                     data-comment="{{ (item.comments or '')|lower }}"
-                    data-ul-status="{{ item.ul_status }}">
+                    data-ul-status="{{ item.ul_status }}"
+                    data-shipment-date="{{ item.shipment_date or '' }}"
+                    data-temp="{{ item.storage_temp }}"
+                    data-pallets="{{ item.pallets or 0 }}">
+
                     {% if current_filter == 'shipped' %}
                     <!-- Верстка для отгруженных -->
                     <td class="col-material">{{ item.product_code }}</td>
@@ -429,8 +436,9 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                         <button type="button" class="btn btn-warning btn-sm" onclick='editFullRow({{ item|tojson|safe }})'>✏️ Изменить</button>
                     </td>
                     {% endif %}
+
                     {% else %}
-                    <!-- Верстка для остальных экранов -->
+                    <!-- Верстка для остальных экранов (Склад, Отбор, Выпуск) -->
                     <td class="col-check">
                         {% if current_filter == 'can_ship' and session.user_rights not in ['Контрольный мастер', 'Уполномоченное лицо'] %}
                         <input type="checkbox" class="ship-checkbox" data-id="{{ item.id }}" data-temp="{{ item.storage_temp }}" data-pallets="{{ item.pallets }}" onchange="updateStats()">
@@ -554,6 +562,10 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <option value="40-60%">40-60%</option>
                 </select>
             </div>
+            <!-- П.1: новые поля -->
+            <div><label>ФИО мастера</label><input type="text" name="shipped_by" id="e_shipped_by" class="form-control"></div>
+            <div><label>Добавлено к отгрузке</label><input type="date" name="shipped_date" id="e_shipped_date" class="form-control"></div>
+
             <div style="grid-column: span 2;"><label>Комментарии</label><textarea name="comments" id="e_comments" class="form-control" rows="2"></textarea></div>
 
             <div style="grid-column: span 2; display: flex; gap: 10px; margin-top: 15px;">
@@ -687,7 +699,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
 })();
 
 // =========================================================================
-// ПОИСК СЕРИИ
+// ПОИСК И ФИЛЬТРАЦИЯ СЕРИЙ
 // =========================================================================
 function filterSeriesTable() {
     const el = document.getElementById('seriesSearch');
@@ -703,10 +715,79 @@ function filterSeriesTable() {
         const match = product.includes(q) || name.includes(q) || batch.includes(q) || comment.includes(q);
         tr.style.display = match ? '' : 'none';
     });
+    recalcStats();
+}
+
+// П.2: фильтр по дате отгрузки
+function onDateModeChange() {
+    const modeEl = document.getElementById('shippedDateMode');
+    const inputEl = document.getElementById('shippedDateFilterInput');
+    if (!modeEl || !inputEl) return;
+
+    if (modeEl.value === 'custom') {
+        inputEl.style.display = 'inline-block';
+        inputEl.focus();
+    } else {
+        inputEl.style.display = 'none';
+    }
+    applyDateFilter();
+}
+
+function applyDateFilter() {
+    const modeEl = document.getElementById('shippedDateMode');
+    const inputEl = document.getElementById('shippedDateFilterInput');
+    if (!modeEl) return;
+
+    const mode = modeEl.value;
+    let targetDate = null;
+
+    if (mode === 'today') {
+        targetDate = formatDateForInput(new Date());
+    } else if (mode === 'tomorrow') {
+        const t = new Date(); t.setDate(t.getDate() + 1);
+        targetDate = formatDateForInput(t);
+    } else if (mode === 'custom' && inputEl) {
+        targetDate = inputEl.value || null;
+    }
+
+    const rows = document.querySelectorAll('#gpTableBody tr');
+    rows.forEach(tr => {
+        if (mode === 'none') { tr.style.display = ''; return; }
+
+        const rowDate = tr.dataset.shipmentDate || '';
+        if (!targetDate) {
+            // Если режим custom, но дата ещё не выбрана — показываем все
+            tr.style.display = '';
+            return;
+        }
+        tr.style.display = (rowDate === targetDate) ? '' : 'none';
+    });
+    recalcStats();
+}
+
+// П.3: пересчет статистики по видимым строкам
+function recalcStats() {
+    let warmCount = 0, warmPallets = 0, coldCount = 0, coldPallets = 0;
+    const rows = document.querySelectorAll('#gpTableBody tr');
+    rows.forEach(tr => {
+        if (tr.style.display === 'none') return;
+        const temp = tr.dataset.temp || '';
+        const pallets = parseInt(tr.dataset.pallets) || 0;
+        if (temp === '+15;+25') { warmCount++; warmPallets += pallets; }
+        else if (temp === '+2;+8') { coldCount++; coldPallets += pallets; }
+    });
+    const wc = document.getElementById('warm-count');
+    const wp = document.getElementById('warm-pallets');
+    const cc = document.getElementById('cold-count');
+    const cp = document.getElementById('cold-pallets');
+    if (wc) wc.textContent = warmCount;
+    if (wp) wp.textContent = warmPallets;
+    if (cc) cc.textContent = coldCount;
+    if (cp) cp.textContent = coldPallets;
 }
 
 // =========================================================================
-// П.7: Round-trip импорт
+// ИМПОРТ ROUND-TRIP (Админ)
 // =========================================================================
 async function uploadRoundtripImport(input) {
     const file = input.files && input.files[0];
@@ -734,7 +815,7 @@ async function uploadRoundtripImport(input) {
 }
 
 // =========================================================================
-// Выбрать все / Отменить все
+// ВЫБРАТЬ ВСЕ / ОТМЕНИТЬ ВСЕ
 // =========================================================================
 function toggleSelectAll() {
     const btn = document.getElementById('selectAllBtn');
@@ -747,7 +828,7 @@ function toggleSelectAll() {
 }
 
 // =========================================================================
-// Логика КМ
+// ЛОГИКА КМ (Контрольный мастер)
 // =========================================================================
 let pendingChanges = {};
 function toggleQcCell(el) {
@@ -789,7 +870,7 @@ function saveQcChanges() {
 }
 
 // =========================================================================
-// Логика УЛ
+// ЛОГИКА УЛ (Уполномоченное лицо)
 // =========================================================================
 let pendingUlChanges = {};
 let pendingComments = {};
@@ -831,7 +912,7 @@ function applyBulkUlStatus(newStatus) {
 }
 
 // =========================================================================
-// Общая логика отгрузки / статистики
+// ОБЩАЯ ЛОГИКА ОТГРУЗКИ / СТАТИСТИКИ
 // =========================================================================
 function updateStats() {
     const checkboxes = document.querySelectorAll('.ship-checkbox:checked');
@@ -935,7 +1016,7 @@ document.getElementById('shipDateInput').addEventListener('change', function() {
 });
 
 // =========================================================================
-// Остальная логика
+// ИНЛАЙН-РЕДАКТИРОВАНИЕ И МОДАЛКА АДМИНА
 // =========================================================================
 document.querySelectorAll('.pallet-input').forEach(input => {
     input.addEventListener('change', async function() {
@@ -952,6 +1033,7 @@ document.querySelectorAll('.pallet-input').forEach(input => {
                 const checkbox = this.closest('tr').querySelector('.ship-checkbox');
                 if (checkbox) checkbox.dataset.pallets = numValue;
                 updateStats();
+                recalcStats();
             }
         } catch (e) { alert('Ошибка сети при сохранении'); this.value = oldValue; }
     });
@@ -997,6 +1079,10 @@ window.editFullRow = function(item) {
     document.getElementById('e_ul_status').value = item.ul_status; document.getElementById('e_storage_temp').value = item.storage_temp;
     document.getElementById('e_humidity').value = item.humidity; document.getElementById('e_comments').value = item.comments || '';
     document.getElementById('e_shipment_date').value = item.shipment_date || '';
+
+    // П.1: заполняем новые поля
+    document.getElementById('e_shipped_by').value = item.shipped_by || '';
+    document.getElementById('e_shipped_date').value = item.shipped_date || '';
 };
 window.closeModal = function() { document.getElementById('editModal').style.display = 'none'; };
 document.getElementById('editForm').addEventListener('submit', async function(e) {
@@ -1011,6 +1097,11 @@ document.getElementById('editForm').addEventListener('submit', async function(e)
         const data = await res.json();
         if (data.success) { window.location.reload(); } else { alert('Ошибка: ' + data.error); }
     } catch (e) { alert('Ошибка сети'); }
+});
+
+// Инициализация статистики при загрузке
+window.addEventListener('DOMContentLoaded', () => {
+    recalcStats();
 });
 </script>
 </body>

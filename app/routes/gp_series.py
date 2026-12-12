@@ -539,6 +539,9 @@ def update_all(series_id):
         is_training = settings_manager.get('gp_table_mode') == 'training'
         table_name = 'gp_series_training' if is_training else 'gp_series'
 
+        shipped_date_val = request.form.get('shipped_date') or None
+        shipped_by_val = request.form.get('shipped_by') or None
+
         data = {
             'manufacture_date': request.form.get('manufacture_date'),
             'product_code': request.form.get('product_code', type=int),
@@ -558,6 +561,8 @@ def update_all(series_id):
             'ul_status': request.form.get('ul_status'),
             'shipped': 1 if request.form.get('shipped') else 0,
             'shipment_date': request.form.get('shipment_date') or None,
+            'shipped_by': shipped_by_val,
+            'shipped_date': shipped_date_val,
             'comments': request.form.get('comments')
         }
         gp_db = current_app.config.get('gp_series_db')
