@@ -16,9 +16,11 @@ class GpSeriesDatabase:
 
     @contextmanager
     def get_connection(self):
+        # timeout=30 дает базе время пережить рестарт контейнера
         conn = sqlite3.connect(self.db_file, timeout=30)
         conn.row_factory = sqlite3.Row
         try:
+            # Включаем WAL-режим для защиты от повреждений при внезапном отключении
             conn.execute("PRAGMA journal_mode=WAL;")
             conn.execute("PRAGMA synchronous=NORMAL;")
             yield conn
@@ -92,8 +94,8 @@ class GpSeriesDatabase:
             'sampling_done': 'sampling_done',
             'sap_writeoff_done': 'sap_writeoff_done',
             'restricted_stock': 'restricted_stock',
-            'shipped_by': 'shipped_by',  # ФИО мастера
-            'shipped_date': 'shipped_date',  # Добавлено к отгрузке
+            'shipped_by': 'shipped_by',
+            'shipped_date': 'shipped_date',
             'id': 'id'
         }
         sort_column = allowed_sort_columns.get(sort_by, 'id')
@@ -438,13 +440,11 @@ class GpSeriesDatabase:
                         found = True
                         break
                 if not found and var_name != 'restricted_stock':
-                    # restricted_stock не обязателен, если нет — будет 0 или fallback (R)
                     found_errors.append(f"❌ Не найдена колонка: '{search_name}'")
 
             if found_errors:
                 return False, "Неверный формат файла:\n" + "\n".join(found_errors), 0, 0
 
-            # Fallback для restricted_stock — колонка R (18-я)
             if 'restricted_stock' not in col_indices:
                 col_indices['restricted_stock'] = 18
 
@@ -550,7 +550,7 @@ class GpSeriesDatabase:
                     hum = '0-65%'
                     palletization = 0
 
-                # П.3: расчет палет с учетом restricted_stock
+                # П.3: расчет палет с учетом restricted_stock (только для новых)
                 total_stock = free_stock + qc_stock + blocked_stock + restricted_stock
                 if palletization > 0:
                     pallets = math.ceil(total_stock / palletization)
@@ -560,29 +560,29 @@ class GpSeriesDatabase:
                 auto_sampling = 1 if free_stock > 0 else 0
                 auto_sap_writeoff = 1 if free_stock > 0 else 0
 
-                auto_ul_status = 'На контроле'
-                if free_stock > 0 and qc_stock == 0:
-                    auto_ul_status = 'Свободное использование'
-                elif free_stock == 0 and qc_stock == 0 and blocked_stock > 0:
+                # НОВАЯ ЛОГИКА СТАТУСА УЛ
+                auto_ul_status = 'На контроле' # значение по умолчанию, если все остатки 0
+                if blocked_stock > 0:
                     auto_ul_status = 'Блок'
-                elif free_stock == 0 and qc_stock == 0 and blocked_stock == 0 and restricted_stock > 0:
-                    # П.4: авто-статус «Ограниченное использование»
+                elif restricted_stock > 0:
                     auto_ul_status = 'Ограниченное использование'
+                elif qc_stock > 0:
+                    auto_ul_status = 'На контроле'
+                elif free_stock > 0:
+                    auto_ul_status = 'Свободное использование'
 
                 existing = self.get_by_product_and_batch(table_name, product_code, batch)
 
                 if existing:
-                    # Обновляем остатки и палетизацию. Палеты не трогаем (П. из прошлого ТЗ).
+                    # Обновляем остатки и палетизацию. Палеты не трогаем.
                     update_data = {
                         'qc_stock': qc_stock,
                         'free_stock': free_stock,
                         'blocked_stock': blocked_stock,
                         'restricted_stock': restricted_stock,
                         'palletization': palletization,
+                        'ul_status': auto_ul_status, # НОВОЕ: принудительно обновляем статус
                     }
-                    # П.4: если попали в условие «только огр. использование» — обновляем статус
-                    if free_stock == 0 and qc_stock == 0 and blocked_stock == 0 and restricted_stock > 0:
-                        update_data['ul_status'] = 'Ограниченное использование'
                     self.update_series(table_name, existing['id'], update_data)
                     updated_count += 1
                 else:
