@@ -1,13 +1,13 @@
 # app/routes/admin.py
 import os
 import tempfile
-from openpyxl import Workbook
+from openpyxl import load_workbook, Workbook
 from openpyxl.styles import Font, Alignment, PatternFill
-from flask import current_app, Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, send_file
+from flask import current_app, Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, \
+    send_file
 from app.utils.decorators import manager_required, admin_required
 from app.services.transport_generator import generate_transport_docx
 
-# Создаем Blueprint
 admin_bp = Blueprint('admin', __name__)
 
 
@@ -246,7 +246,6 @@ def transport_delete(table_mode, req_id):
 @admin_bp.route('/admin/transport/download_docx/<table_mode>/<int:req_id>')
 @admin_required
 def transport_download_docx(table_mode, req_id):
-    """П.2: Повторное формирование бланка заявки (.docx) по сохранённой заявке."""
     if table_mode not in ['working', 'training']:
         flash('Неверный тип таблицы', 'danger')
         return redirect(url_for('admin.admin_panel'))
@@ -259,8 +258,6 @@ def transport_download_docx(table_mode, req_id):
         return redirect(url_for('admin.transport_admin', table_mode=table_mode))
 
     try:
-        # Определяем направление (route_name) по отправителю/получателю — простая эвристика.
-        # По умолчанию — 'РТЭ Вольгинский - Доминанта'.
         route_name = 'РТЭ Вольгинский - Доминанта'
         sender = (req.get('sender') or '').lower()
         receiver = (req.get('receiver') or '').lower()
@@ -283,8 +280,6 @@ def transport_download_docx(table_mode, req_id):
         )
     except Exception as e:
         print(f"Ошибка при формировании бланка: {e}")
-        import traceback
-        traceback.print_exc()
         flash(f'Ошибка при формировании бланка: {str(e)}', 'danger')
         return redirect(url_for('admin.transport_admin', table_mode=table_mode))
 
@@ -304,15 +299,19 @@ def transport_export(table_mode):
     ws = wb.active
     ws.title = f"Заявки ({table_mode})"
 
+    # П.1: Все поля из БД
     headers = [
         ('id', 'ID'), ('order_number', 'Номер поручения'), ('order_date', 'Дата поручения'),
         ('sender', 'Отправитель'), ('loading_place', 'Место подачи'), ('loading_contact', 'Контакт на загрузке'),
-        ('supply_date', 'Дата подачи ТС'), ('supply_time', 'Время подачи ТС'), ('delivery_date', 'Дата доставки'),
-        ('delivery_time', 'Время доставки'), ('receiver', 'Получатель'), ('delivery_address', 'Адрес доставки'),
-        ('unloading_contact', 'Контакт на разгрузке'), ('cargo_name', 'Наименование груза'), ('quantity', 'Кол-во паллет'),
-        ('vehicle_type', 'Тип ТС'), ('temperature_mode', 'Температурный режим'), ('comments', 'Комментарии'),
+        ('delivery_date', 'Дата доставки'), ('delivery_time', 'Время доставки'), ('receiver', 'Получатель'),
+        ('delivery_address', 'Адрес доставки'), ('unloading_contact', 'Контакт на разгрузке'),
+        ('cargo_name', 'Наименование груза'), ('quantity', 'Кол-во паллет'), ('vehicle_type', 'Тип ТС'),
+        ('temperature_mode', 'Температурный режим'), ('comments', 'Комментарии'),
         ('driver_name', 'ФИО водителя'), ('driver_data', 'Данные водителя'), ('driver_phone', 'Телефон водителя'),
-        ('vehicle_number', 'Номер ТС'), ('author', 'Автор'), ('po', 'PO'), ('created_at', 'Создана')
+        ('vehicle_number', 'Номер ТС'), ('author', 'Автор'), ('po', 'PO'),
+        ('loading_date', 'Дата загрузки'), ('loading_time', 'Время загрузки'),
+        ('supply_date', 'Дата подачи ТС'), ('supply_time', 'Время подачи ТС'),
+        ('created_at', 'Создана')
     ]
 
     header_font = Font(bold=True, color="FFFFFF")
@@ -328,7 +327,7 @@ def transport_export(table_mode):
     for row_idx, req in enumerate(requests, 2):
         for col_num, (key, _) in enumerate(headers, 1):
             val = req.get(key, '')
-            if key in ['order_date', 'supply_date', 'delivery_date'] and val:
+            if key in ['order_date', 'supply_date', 'delivery_date', 'loading_date'] and val:
                 parts = str(val).split('-')
                 if len(parts) == 3:
                     val = f"{parts[2]}.{parts[1]}.{parts[0]}"
@@ -343,3 +342,126 @@ def transport_export(table_mode):
     wb.save(filepath)
 
     return send_file(filepath, as_attachment=True, download_name=filename)
+
+
+@admin_bp.route('/admin/transport/import/<table_mode>', methods=['POST'])
+@admin_required
+def transport_import(table_mode):
+    """П.2: Импорт заявок из Excel. Обновляет по номеру поручения или добавляет новую."""
+    if table_mode not in ['working', 'training']:
+        return jsonify({'success': False, 'error': 'Неверный тип таблицы'}), 400
+
+    if 'file' not in request.files:
+        return jsonify({'success': False, 'error': 'Файл не передан'}), 400
+
+    file = request.files['file']
+    if not file.filename or not file.filename.lower().endswith(('.xls', '.xlsx')):
+        return jsonify({'success': False, 'error': 'Неверный формат файла'}), 400
+
+    try:
+        wb = load_workbook(file, data_only=True)
+        ws = wb.active
+
+        # Ищем строку заголовков (первую непустую)
+        headers_row = None
+        for row in ws.iter_rows(min_row=1, max_row=10):
+            if any(cell.value for cell in row):
+                headers_row = row
+                break
+
+        if not headers_row:
+            return jsonify({'success': False, 'error': 'Файл пуст'}), 400
+
+        # Карта заголовков: "Номер поручения" -> индекс колонки
+        headers = {}
+        for cell in headers_row:
+            if cell.value:
+                headers[str(cell.value).strip()] = cell.column
+
+        if 'Номер поручения' not in headers:
+            return jsonify({'success': False, 'error': 'Не найден столбец "Номер поручения"'}), 400
+
+        transport_db = current_app.config.get('transport_db')
+        table_name = f"transport_{table_mode}"
+
+        field_map = {
+            'Номер поручения': 'order_number', 'Дата поручения': 'order_date',
+            'Отправитель': 'sender', 'Место подачи': 'loading_place',
+            'Контакт на загрузке': 'loading_contact', 'Дата доставки': 'delivery_date',
+            'Время доставки': 'delivery_time', 'Получатель': 'receiver',
+            'Адрес доставки': 'delivery_address', 'Контакт на разгрузке': 'unloading_contact',
+            'Наименование груза': 'cargo_name', 'Кол-во паллет': 'quantity',
+            'Тип ТС': 'vehicle_type', 'Температурный режим': 'temperature_mode',
+            'Комментарии': 'comments', 'ФИО водителя': 'driver_name',
+            'Данные водителя': 'driver_data', 'Телефон водителя': 'driver_phone',
+            'Номер ТС': 'vehicle_number', 'Автор': 'author', 'PO': 'po',
+            'Дата загрузки': 'loading_date', 'Время загрузки': 'loading_time',
+            'Дата подачи ТС': 'supply_date', 'Время подачи ТС': 'supply_time'
+        }
+
+        added_count = 0
+        updated_count = 0
+        skipped_count = 0
+
+        for row in ws.iter_rows(min_row=headers_row[0].row + 1):
+            if not any(cell.value for cell in row):
+                continue
+
+            # Собираем data из строки
+            data = {}
+            for title, field in field_map.items():
+                if title in headers:
+                    col_idx = headers[title] - 1
+                    val = row[col_idx].value if col_idx < len(row) else None
+                    if val is not None:
+                        # Для дат из Excel может прийти datetime
+                        if field in ['order_date', 'supply_date', 'delivery_date', 'loading_date']:
+                            if hasattr(val, 'strftime'):
+                                val = val.strftime('%Y-%m-%d')
+                            else:
+                                val = str(val).strip()
+                        data[field] = str(val).strip() if isinstance(val, str) else val
+
+            if not data.get('order_number'):
+                skipped_count += 1
+                continue
+
+            # Устанавливаем дефолтные значения для полей, которых может не быть
+            for field in field_map.values():
+                if field not in data:
+                    data[field] = None if field in ['quantity', 'po'] else ''
+
+            # Преобразуем числовые поля
+            try:
+                data['quantity'] = int(float(data['quantity'])) if data['quantity'] else 0
+            except (ValueError, TypeError):
+                data['quantity'] = 0
+            try:
+                data['po'] = int(float(data['po'])) if data['po'] else 0
+            except (ValueError, TypeError):
+                data['po'] = 0
+
+            # Ищем в БД по номеру
+            existing = transport_db.get_request_by_order_number(table_name, data['order_number'])
+            if existing:
+                transport_db.update_request(table_name, existing['id'], data)
+                updated_count += 1
+            else:
+                transport_db.add_request(table_name, data)
+                added_count += 1
+
+        # Логирование
+        db = current_app.config.get('db')
+        db.log_action(session['user'], 'TRANSPORT_IMPORT',
+                      f"Импорт в {table_mode}: добавлено {added_count}, обновлено {updated_count}, пропущено {skipped_count}.")
+
+        return jsonify({
+            'success': True,
+            'message': f"Импорт завершён. Добавлено: {added_count}, обновлено: {updated_count}, пропущено (без номера): {skipped_count}."
+        })
+
+    except Exception as e:
+        print(f"Ошибка импорта: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': f'Ошибка при чтении файла: {str(e)}'}), 500

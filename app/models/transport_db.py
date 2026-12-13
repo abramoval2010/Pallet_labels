@@ -178,3 +178,22 @@ class TransportDatabase:
             cursor.execute(f"DELETE FROM {table_name} WHERE id = ?", (req_id,))
             conn.commit()
             return True
+
+# В класс TransportDatabase добавьте эти методы:
+
+    def get_request_by_order_number(self, table_name, order_number):
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(f"SELECT * FROM {table_name} WHERE order_number = ?", (str(order_number),))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+
+    def upsert_request(self, table_name, data):
+        """Обновляет заявку, если она есть по order_number, иначе добавляет."""
+        existing = self.get_request_by_order_number(table_name, data['order_number'])
+        if existing:
+            self.update_request(table_name, existing['id'], data)
+            return 'updated'
+        else:
+            self.add_request(table_name, data)
+            return 'added'

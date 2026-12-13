@@ -34,17 +34,11 @@ def is_desktop_mode():
 
 def get_app_data_dir(app_name="RMO_OSL"):
     """Возвращает путь к папке данных приложения"""
-    desktop_mode = is_desktop_mode()
-
-    if desktop_mode:
-        if sys.platform == 'win32':
-            base_dir = os.environ.get('APPDATA', os.path.expanduser('~\\AppData\\Roaming'))
-            app_dir = os.path.join(base_dir, app_name)
-        elif sys.platform == 'darwin':
-            app_dir = os.path.expanduser(f'~/Library/Application Support/{app_name}')
-        else:
-            app_dir = os.path.expanduser(f'~/.local/share/{app_name}')
+    # Если мы на Render (облако) - используем /var/data (постоянный диск)
+    if os.environ.get('RENDER'):
+        app_dir = '/var/data'
     else:
+        # Локально (и в web, и в desktop режиме) используем корень проекта
         current_file = os.path.abspath(__file__)
         app_dir = os.path.dirname(os.path.dirname(os.path.dirname(current_file)))
 
