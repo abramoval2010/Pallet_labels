@@ -141,12 +141,13 @@ class TransportDatabase:
             res = [dict(row) for row in rows]
 
             def sort_key(item):
-                date_val = item['order_date']
+                # Берем только числовую часть из номера заявки (например, "139/1" -> 139)
                 num_str = str(item['order_number'])
                 match = re.match(r'^(\d+)', num_str)
                 num_val = int(match.group(1)) if match else 0
-                return (date_val, num_val)
+                return num_val
 
+            # Сортировка по номеру заявки (от большего к меньшему)
             res.sort(key=sort_key, reverse=True)
             return res
 
