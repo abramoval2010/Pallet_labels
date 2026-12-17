@@ -2,8 +2,7 @@
 import os
 import tempfile
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify, \
-    send_file
+from flask import Blueprint, render_template, request, redirect, url_for, session, flash, current_app, jsonify, send_file
 from werkzeug.utils import secure_filename
 from app.utils.decorators import login_required
 from app.services.shipment_info import build_shipment_info_text
@@ -238,7 +237,8 @@ def list_gp():
 @gp_series_bp.route('/gp/save_qc_changes', methods=['POST'])
 @login_required
 def save_qc_changes():
-    if session.get('user_rights') != 'Контрольный мастер':
+    # П.2/П.3: могут КМ и УЛ
+    if session.get('user_rights') not in ['Контрольный мастер', 'Уполномоченное лицо']:
         return jsonify({'success': False, 'error': 'Доступ запрещён'}), 403
     try:
         changes = request.json.get('changes', [])
@@ -262,8 +262,7 @@ def save_qc_changes():
             with gp_db.get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    f"SELECT sampling_done, sap_writeoff_done, sampling_datetime, sampling_master, "
-                    f"sap_writeoff_datetime, sap_writeoff_master FROM {table_name} WHERE id = ?",
+                    f"SELECT sampling_done, sap_writeoff_done FROM {table_name} WHERE id = ?",
                     (series_id,)
                 )
                 row = cursor.fetchone()
@@ -297,7 +296,7 @@ def save_qc_changes():
 
         category = 'gp_training' if is_training else 'gp_working'
         db.log_action(session['user'], 'UPDATE_QC_CHANGES',
-                      f"Контрольный мастер {master_name} обновил {len(changes)} записей (Отбор/Списание).",
+                      f"{session.get('user_rights')} {master_name} обновил {len(changes)} записей (Отбор/Списание).",
                       category=category)
 
         return jsonify({'success': True, 'message': 'Изменения сохранены'})
@@ -329,20 +328,16 @@ def save_ul_changes():
                 ul_status = change['ul_status']
                 data['ul_status'] = ul_status
 
-                # При смене статуса двигаем только free_stock и blocked_stock (и qc_stock).
-                # restricted_stock не трогаем (остается как есть).
                 if ul_status in ['Свободное использование', 'Блок']:
                     with gp_db.get_connection() as conn:
                         cursor = conn.cursor()
-                        cursor.execute(
-                            f"SELECT qc_stock, free_stock, blocked_stock, restricted_stock FROM {table_name} WHERE id = ?",
-                            (series_id,))
+                        cursor.execute(f"SELECT qc_stock, free_stock, blocked_stock, restricted_stock FROM {table_name} WHERE id = ?",
+                                       (series_id,))
                         row = cursor.fetchone()
                         if row:
                             qc = row['qc_stock'] or 0
                             free = row['free_stock'] or 0
                             block = row['blocked_stock'] or 0
-                            # restricted не прибавляем к total, чтобы не переносить его
                             total = qc + free + block
 
                             if ul_status == 'Свободное использование':
@@ -396,8 +391,7 @@ def ship():
             if d < today:
                 return jsonify({'success': False, 'error': 'Дата отгрузки не может быть раньше текущей даты'}), 400
             if d > today + timedelta(days=30):
-                return jsonify(
-                    {'success': False, 'error': 'Дата отгрузки не может быть позже текущей даты + 30 дней'}), 400
+                return jsonify({'success': False, 'error': 'Дата отгрузки не может быть позже текущей даты + 30 дней'}), 400
         else:
             return jsonify({'success': False, 'error': 'Не указана дата отгрузки'}), 400
 

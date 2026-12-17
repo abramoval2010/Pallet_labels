@@ -25,6 +25,7 @@ h1 { color: #1a237e; margin-bottom: 10px; display: flex; align-items: center; ga
 .form-row .btn { flex: 0 0 auto; }
 .form-row div { flex: 1; min-width: 200px; }
 .form-row label { display: block; margin-bottom: 5px; font-weight: 500; font-size: 14px; color: #333; }
+.form-row .hint, .hint { font-size: 12px; color: #999; display: block; margin-top: 4px; }
 .drive-list { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
 .drive-list .btn { font-size: 13px; padding: 8px 18px; }
 .path-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
@@ -148,6 +149,28 @@ h1 { color: #1a237e; margin-bottom: 10px; display: flex; align-items: center; ga
 </form>
 </div>
 
+<!-- РО по умолчанию -->
+<div class="settings-section" style="border-left-color: #ff9800;">
+    <h2><span class="icon">📄</span>РО по умолчанию для транспортных заявок</h2>
+    <div class="desc">Значения, которые будут автоматически подставляться в поле PO при создании новых заявок</div>
+    <form method="POST">
+        <input type="hidden" name="action" value="po_settings">
+        <div class="form-row">
+            <div>
+                <label>РО по умолчанию в Доминанту</label>
+                <input type="number" name="default_po_dom" value="{{ settings.get('default_po_dom', 0) }}" min="0" max="9999999999" step="1" required>
+                <span class="hint">Целое неотрицательное число, до 10 знаков</span>
+            </div>
+            <div>
+                <label>РО по умолчанию из Доминанты</label>
+                <input type="number" name="default_po_from_dom" value="{{ settings.get('default_po_from_dom', 0) }}" min="0" max="9999999999" step="1" required>
+                <span class="hint">Целое неотрицательное число, до 10 знаков</span>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-top: 15px; background: linear-gradient(135deg, #ff9800, #ffa726);">💾 Сохранить РО по умолчанию</button>
+    </form>
+</div>
+
 <div class="settings-section" style="border-left-color: #4caf50;">
 <h2><span class="icon">🏭</span>Настройки базы Серий ГП</h2>
 <div class="desc">Выбор активной базы данных для импорта и отображения серий ГП</div>
@@ -217,12 +240,21 @@ h1 { color: #1a237e; margin-bottom: 10px; display: flex; align-items: center; ga
     <h2><span class="icon">⚠️</span>Управление учебной базой данных</h2>
     <div class="desc">Копирование всех текущих заявок из рабочей таблицы в учебную. Все текущие записи в учебной таблице будут безвозвратно удалены.</div>
 
-    <form method="POST" onsubmit="return confirm('Вы уверены? Все данные в учебной базе будут перезаписаны!');">
+    <!-- П.1: транспортные заявки -->
+    <form method="POST" onsubmit="return confirm('Вы уверены? Все данные в учебной базе транспортных заявок будут перезаписаны!');">
         <input type="hidden" name="action" value="copy_transport_db">
-        <button type="submit" class="btn btn-danger">📋 Сформировать учебную базу на основе рабочей</button>
+        <button type="submit" class="btn btn-danger">📋 Сформировать учебную базу транспортных заявок на основе рабочей</button>
     </form>
 
-    <!-- П.2: Очистка журнала аудита Учебной базы -->
+    <!-- П.3: серии ГП -->
+    <div style="margin-top: 15px;">
+        <form method="POST" onsubmit="return confirm('Вы уверены? Все данные в учебной базе серий ГП будут перезаписаны!');">
+            <input type="hidden" name="action" value="copy_gp_db">
+            <button type="submit" class="btn btn-danger">📋 Сформировать учебную базу серий готовой продукции на основе рабочей</button>
+        </form>
+    </div>
+
+    <!-- Очистка журнала аудита Учебной базы -->
     <div style="margin-top: 25px; padding-top: 20px; border-top: 1px solid #ddd;">
         <h3 style="color: #f44336; font-size: 16px; margin-bottom: 10px;">🧹 Очистить журнал аудита Учебной базы</h3>
         <p style="font-size: 13px; color: #666; margin-bottom: 10px;">

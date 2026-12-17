@@ -19,13 +19,11 @@ transport_bp = Blueprint('transport', __name__)
 def menu():
     settings_manager = current_app.config.get('settings_manager')
     is_training = settings_manager.get('transport_table_mode') == 'training'
-
     rights = session.get('user_rights')
     if rights == 'Мастер/оператор ГП':
         return redirect(url_for('transport.form', route_type='gp_vol_dom'))
     elif rights in ['Оператор СиМ', 'Мастер СиМ']:
         return redirect(url_for('transport.form', route_type='mat_dom_vol'))
-
     return render_template('transport_menu.html', is_training=is_training)
 
 
@@ -44,7 +42,6 @@ def form(route_type):
         time1 = settings_manager.get('shipment_time_1') or '09:00'
         time2 = settings_manager.get('shipment_time_2') or '10:00'
         route_name = "РТЭ Вольгинский - Доминанта"
-
         loading_place = 'Владимирская область, Петушинский район, пос. Вольгинский, ул. Заводская, владение 120,'
         loading_contact = 'Мастер склада. тел.: +7 (492) 237-98-28, доб.: 37-12'
         delivery_address = 'Московская область, г/о Подольск, вблизи деревни Новогородово 2, территория технопарка «Сынково», склад №10'
@@ -56,7 +53,6 @@ def form(route_type):
         title = "Сырье и материалы. Доминанта - Вольгинский"
         time_mat = settings_manager.get('shipment_time_dom_materials') or '11:00'
         route_name = "РТЭ Доминанта - Вольгинский"
-
         loading_place = 'Московская область, г/о Подольск, вблизи деревни Новогородово 2, территория технопарка «Сынково», склад №10'
         loading_contact = 'Рубцова Оксана, тел: +7 (968) 874-36-08'
         delivery_address = 'Владимирская область, Петушинский район, пос. Вольгинский, ул. Заводская, владение 120. Завод Верофарм (Abbott)'
@@ -64,6 +60,11 @@ def form(route_type):
         cargo_name = 'Материалы и упаковка для производства медицинских препаратов'
         cost = 5000000
         periods = [time_mat]
+
+    # РО по умолчанию
+    default_po_dom = settings_manager.get('default_po_dom') or 0
+    default_po_from_dom = settings_manager.get('default_po_from_dom') or 0
+    default_po = default_po_dom if route_type == 'gp_vol_dom' else default_po_from_dom
 
     rights = session.get('user_rights')
     max_cars = 4 if rights == 'Мастер/оператор ГП' else 9 if rights == 'Менеджер ОСЛ' else 25 if rights == 'Администратор' else 4
@@ -78,20 +79,19 @@ def form(route_type):
             default_date = today + timedelta(days=1)
         else:
             default_date = today + timedelta(days=1)
-
         return render_template('transport_form.html',
                                default_date=default_date.strftime('%Y-%m-%d'),
                                max_cars=max_cars,
                                title=title,
                                route_type=route_type,
-                               is_training=is_training)
+                               is_training=is_training,
+                               default_po=default_po)
 
     try:
         trip_date_str = request.form.get('trip_date')
         num_cars = int(request.form.get('num_cars', 1))
         temp_mode = request.form.get('temp_mode')
         vehicle_type = request.form.get('vehicle_type', 'Рефрижератор, 20 тн')
-
         trip_date = datetime.strptime(trip_date_str, '%Y-%m-%d').date()
         today = datetime.now().date()
 
@@ -102,14 +102,11 @@ def form(route_type):
         db = current_app.config.get('db')
         user = db.find_user(session['user'])
         author = f"{user['lname']} {user['fname']}"
-
         transport_db = current_app.config.get('transport_db')
         table_mode = settings_manager.get('transport_table_mode') or 'working'
         table_name = f"transport_{table_mode}"
 
-        # ИСПОЛЬЗУЕМ НОВЫЙ МЕТОД ДЛЯ ПОИСКА МАКСИМАЛЬНОГО НОМЕРА
         base_num = transport_db.get_max_order_number(table_name)
-
         order_date_str = today.strftime('%Y-%m-%d')
 
         q, r = divmod(num_cars, len(periods))
@@ -166,7 +163,7 @@ def form(route_type):
                 'driver_phone': '',
                 'vehicle_number': '',
                 'author': author,
-                'po': 0,
+                'po': default_po,  # П.4: подставляем РО по умолчанию
                 'loading_date': trip_date.strftime('%Y-%m-%d'),
                 'loading_time': l_time,
                 'supply_date': trip_date.strftime('%Y-%m-%d'),

@@ -71,18 +71,30 @@ def settings_page():
             if action == 'copy_transport_db':
                 if session.get('user_rights') == 'Администратор':
                     transport_db = current_app.config.get('transport_db')
-                    transport_db.copy_working_to_training()
-                    flash('Учебная база данных успешно перезаписана данными из рабочей', 'success')
+                    success, message = transport_db.copy_working_to_training()
+                    if success:
+                        flash(f'Учебная база транспортных заявок перезаписана данными из рабочей. {message}', 'success')
+                    else:
+                        flash(f'Ошибка при формировании учебной базы: {message}', 'danger')
                 return redirect(url_for('settings.settings_page'))
 
-            # П.2: Очистка журнала аудита Учебной базы
+            # П.3: копирование рабочей ГП в учебную ГП
+            if action == 'copy_gp_db':
+                if session.get('user_rights') == 'Администратор':
+                    gp_db = current_app.config.get('gp_series_db')
+                    success, message = gp_db.copy_working_to_training()
+                    if success:
+                        flash(f'Учебная база серий ГП перезаписана данными из рабочей. {message}', 'success')
+                    else:
+                        flash(f'Ошибка при формировании учебной базы ГП: {message}', 'danger')
+                return redirect(url_for('settings.settings_page'))
+
             if action == 'clear_audit_training':
                 if session.get('user_rights') == 'Администратор':
                     db = current_app.config.get('db')
                     success, message, count = db.clear_audit_log_by_category('gp_training')
                     if success:
                         flash(f'Журнал аудита Учебной базы очищен. {message}', 'success')
-                        # Логируем само действие уже после очистки (в категорию gp_training)
                         db.log_action(session['user'], 'CLEAR_AUDIT_TRAINING',
                                       f"Очистка журнала аудита Учебной базы. Удалено записей: {count}",
                                       category='gp_training')
@@ -90,6 +102,23 @@ def settings_page():
                         flash(message, 'danger')
                 else:
                     flash('Доступ запрещён.', 'danger')
+                return redirect(url_for('settings.settings_page'))
+
+            # П.4: РО по умолчанию
+            if action == 'po_settings':
+                if session.get('user_rights') in ['Администратор', 'Менеджер ОСЛ']:
+                    try:
+                        po_dom = int(request.form.get('default_po_dom', 0))
+                        po_from = int(request.form.get('default_po_from_dom', 0))
+                        if po_dom < 0 or po_from < 0:
+                            raise ValueError('Отрицательное значение')
+                        if po_dom > 9999999999 or po_from > 9999999999:
+                            raise ValueError('Слишком большое значение (макс. 10 цифр)')
+                        settings_manager.set('default_po_dom', po_dom)
+                        settings_manager.set('default_po_from_dom', po_from)
+                        flash('Значения РО по умолчанию сохранены', 'success')
+                    except (ValueError, TypeError):
+                        flash('РО должны быть неотрицательными целыми числами (до 10 знаков)', 'danger')
                 return redirect(url_for('settings.settings_page'))
 
             selected_path = request.form.get('selected_path')

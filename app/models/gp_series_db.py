@@ -206,6 +206,43 @@ class GpSeriesDatabase:
         except Exception as e:
             return False, f"Ошибка очистки: {str(e)}"
 
+    def copy_working_to_training(self):
+        """
+        Копирует все записи из gp_series в gp_series_training (предварительно очищая учебную).
+        Возвращает (success, message).
+        """
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+
+                # Убедимся, что схема учебной таблицы синхронизирована (миграции уже в init_database)
+                cursor.execute("SELECT COUNT(*) FROM gp_series")
+                src_count = cursor.fetchone()[0]
+
+                cursor.execute("DELETE FROM gp_series_training")
+                cursor.execute('''
+                    INSERT INTO gp_series_training (
+                        manufacture_date, product_code, batch, name, storage_temp, humidity,
+                        qc_stock, free_stock, blocked_stock, restricted_stock, expiry_date,
+                        palletization, pallets, sampling_done, sap_writeoff_done, ul_status,
+                        shipped, comments, shipped_by, shipped_date, shipped_time, shipment_date,
+                        sampling_datetime, sampling_master, sap_writeoff_datetime, sap_writeoff_master
+                    )
+                    SELECT 
+                        manufacture_date, product_code, batch, name, storage_temp, humidity,
+                        qc_stock, free_stock, blocked_stock, restricted_stock, expiry_date,
+                        palletization, pallets, sampling_done, sap_writeoff_done, ul_status,
+                        shipped, comments, shipped_by, shipped_date, shipped_time, shipment_date,
+                        sampling_datetime, sampling_master, sap_writeoff_datetime, sap_writeoff_master
+                    FROM gp_series
+                ''')
+                conn.commit()
+                return True, f"Скопировано записей: {src_count}"
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return False, f"Ошибка копирования: {str(e)}"
+
     def ship_series(self, table_name, series_ids, user_name, current_time_str, shipment_date=None):
         if not series_ids:
             return False, "Не выбрано ни одной серии для отгрузки.", 0, 0

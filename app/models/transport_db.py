@@ -67,29 +67,48 @@ class TransportDatabase:
             conn.commit()
 
     def copy_working_to_training(self):
-        with self.get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute("DELETE FROM transport_training")
-            cursor.execute('''
-                INSERT INTO transport_training (
-                    order_number, order_date, sender, loading_place, loading_contact,
-                    delivery_date, delivery_time, receiver, delivery_address,
-                    unloading_contact, cargo_name, quantity, vehicle_type,
-                    temperature_mode, comments, driver_name, driver_data,
-                    driver_phone, vehicle_number, author, po, loading_date, loading_time,
-                    supply_date, supply_time
-                )
-                SELECT 
-                    order_number, order_date, sender, loading_place, loading_contact,
-                    delivery_date, delivery_time, receiver, delivery_address,
-                    unloading_contact, cargo_name, quantity, vehicle_type,
-                    temperature_mode, comments, driver_name, driver_data,
-                    driver_phone, vehicle_number, author, po, loading_date, loading_time,
-                    supply_date, supply_time
-                FROM transport_working
-            ''')
-            conn.commit()
-            return True
+        """Копирует все записи из рабочей таблицы в учебную. Возвращает (success, message)."""
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+
+                # Убедимся, что колонки supply_date/supply_time есть в обеих таблицах
+                for table in ['transport_working', 'transport_training']:
+                    cursor.execute(f"PRAGMA table_info({table})")
+                    cols = [c[1] for c in cursor.fetchall()]
+                    if 'supply_date' not in cols:
+                        cursor.execute(f"ALTER TABLE {table} ADD COLUMN supply_date TEXT")
+                    if 'supply_time' not in cols:
+                        cursor.execute(f"ALTER TABLE {table} ADD COLUMN supply_time TEXT")
+
+                cursor.execute("SELECT COUNT(*) FROM transport_working")
+                src_count = cursor.fetchone()[0]
+
+                cursor.execute("DELETE FROM transport_training")
+                cursor.execute('''
+                    INSERT INTO transport_training (
+                        order_number, order_date, sender, loading_place, loading_contact,
+                        delivery_date, delivery_time, receiver, delivery_address,
+                        unloading_contact, cargo_name, quantity, vehicle_type,
+                        temperature_mode, comments, driver_name, driver_data,
+                        driver_phone, vehicle_number, author, po, loading_date, loading_time,
+                        supply_date, supply_time
+                    )
+                    SELECT 
+                        order_number, order_date, sender, loading_place, loading_contact,
+                        delivery_date, delivery_time, receiver, delivery_address,
+                        unloading_contact, cargo_name, quantity, vehicle_type,
+                        temperature_mode, comments, driver_name, driver_data,
+                        driver_phone, vehicle_number, author, po, loading_date, loading_time,
+                        supply_date, supply_time
+                    FROM transport_working
+                ''')
+                conn.commit()
+                return True, f"Скопировано записей: {src_count}"
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return False, f"Ошибка копирования: {str(e)}"
 
     def get_max_order_number(self, table_name):
         with self.get_connection() as conn:
@@ -141,13 +160,11 @@ class TransportDatabase:
             res = [dict(row) for row in rows]
 
             def sort_key(item):
-                # Берем только числовую часть из номера заявки (например, "139/1" -> 139)
                 num_str = str(item['order_number'])
                 match = re.match(r'^(\d+)', num_str)
                 num_val = int(match.group(1)) if match else 0
                 return num_val
 
-            # Сортировка по номеру заявки (от большего к меньшему)
             res.sort(key=sort_key, reverse=True)
             return res
 
@@ -157,6 +174,22 @@ class TransportDatabase:
             cursor.execute(f"SELECT * FROM {table_name} WHERE id = ?", (req_id,))
             row = cursor.fetchone()
             return dict(row) if row else None
+
+    def get_request_by_order_number(self, table_name, order_number):
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(f"SELECT * FROM {table_name} WHERE order_number = ?", (str(order_number),))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+
+    def upsert_request(self, table_name, data):
+        existing = self.get_request_by_order_number(table_name, data['order_number'])
+        if existing:
+            self.update_request(table_name, existing['id'], data)
+            return 'updated'
+        else:
+            self.add_request(table_name, data)
+            return 'added'
 
     def update_request(self, table_name, req_id, data):
         with self.get_connection() as conn:
@@ -179,22 +212,3 @@ class TransportDatabase:
             cursor.execute(f"DELETE FROM {table_name} WHERE id = ?", (req_id,))
             conn.commit()
             return True
-
-# В класс TransportDatabase добавьте эти методы:
-
-    def get_request_by_order_number(self, table_name, order_number):
-        with self.get_connection() as conn:
-            cursor = conn.cursor()
-            cursor.execute(f"SELECT * FROM {table_name} WHERE order_number = ?", (str(order_number),))
-            row = cursor.fetchone()
-            return dict(row) if row else None
-
-    def upsert_request(self, table_name, data):
-        """Обновляет заявку, если она есть по order_number, иначе добавляет."""
-        existing = self.get_request_by_order_number(table_name, data['order_number'])
-        if existing:
-            self.update_request(table_name, existing['id'], data)
-            return 'updated'
-        else:
-            self.add_request(table_name, data)
-            return 'added'

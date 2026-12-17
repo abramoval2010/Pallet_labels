@@ -117,7 +117,6 @@ tr.row-green { background-color: #a5d6a7 !important; }
 .bulk-ul-box select { padding: 6px 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 12px; background: white; cursor: pointer; }
 .bulk-ul-box select:focus { outline: none; border-color: #2196f3; }
 
-/* П.2: фильтр по дате отгрузки */
 .date-filter-box { display: flex; align-items: center; gap: 8px; }
 .date-filter-box label { font-size: 12px; color: #333; font-weight: 500; white-space: nowrap; }
 .date-filter-box select, .date-filter-box input { padding: 6px 10px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 12px; background: white; }
@@ -298,7 +297,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
         {% endif %}
 
         {% if current_filter == 'shipped' %}
-        <!-- П.2: фильтр по дате отгрузки -->
         <div class="date-filter-box" style="margin-left: 15px;">
             <label for="shippedDateMode">Фильтр по дате отгрузки:</label>
             <select id="shippedDateMode" onchange="onDateModeChange()">
@@ -313,7 +311,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
     </div>
     {% endif %}
 
-    <!-- МАКРОС ДЛЯ СОРТИРУЕМЫХ ЗАГОЛОВКОВ -->
     {% macro sort_header(title, column, width_class) %}
         {% set next_order = 'asc' if current_sort_by == column and current_sort_order == 'desc' else 'desc' %}
         {% set icon = '↑' if current_sort_by == column and current_sort_order == 'asc' else ('↓' if current_sort_by == column else '↕') %}
@@ -438,7 +435,7 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     {% endif %}
 
                     {% else %}
-                    <!-- Верстка для остальных экранов (Склад, Отбор, Выпуск) -->
+                    <!-- Верстка для остальных экранов -->
                     <td class="col-check">
                         {% if current_filter == 'can_ship' and session.user_rights not in ['Контрольный мастер', 'Уполномоченное лицо'] %}
                         <input type="checkbox" class="ship-checkbox" data-id="{{ item.id }}" data-temp="{{ item.storage_temp }}" data-pallets="{{ item.pallets }}" onchange="updateStats()">
@@ -463,8 +460,9 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                         {% endif %}
                     </td>
 
-                    <!-- ОТБОР И СПИСАНИЕ -->
-                    {% if session.user_rights == 'Контрольный мастер' %}
+                    <!-- ОТБОР И СПИСАНИЕ (П.2/П.3: редактируемы только КМ на qc_pending и УЛ на ul_pending) -->
+                    {% set qc_editable = (session.user_rights == 'Контрольный мастер' and current_filter == 'qc_pending') or (session.user_rights == 'Уполномоченное лицо' and current_filter == 'ul_pending') %}
+                    {% if qc_editable %}
                         <td class="col-sampling">
                             <span class="qc-toggle {% if item.sampling_done %}qc-changed{% endif %}" data-id="{{ item.id }}" data-field="sampling_done" data-value="{{ item.sampling_done }}" onclick="toggleQcCell(this)">
                                 {{ 'ДА' if item.sampling_done else 'НЕТ' }}
@@ -562,7 +560,6 @@ body.col-resizing * { cursor: col-resize !important; user-select: none !importan
                     <option value="40-60%">40-60%</option>
                 </select>
             </div>
-            <!-- П.1: новые поля -->
             <div><label>ФИО мастера</label><input type="text" name="shipped_by" id="e_shipped_by" class="form-control"></div>
             <div><label>Добавлено к отгрузке</label><input type="date" name="shipped_date" id="e_shipped_date" class="form-control"></div>
 
@@ -718,7 +715,6 @@ function filterSeriesTable() {
     recalcStats();
 }
 
-// П.2: фильтр по дате отгрузки
 function onDateModeChange() {
     const modeEl = document.getElementById('shippedDateMode');
     const inputEl = document.getElementById('shippedDateFilterInput');
@@ -756,7 +752,6 @@ function applyDateFilter() {
 
         const rowDate = tr.dataset.shipmentDate || '';
         if (!targetDate) {
-            // Если режим custom, но дата ещё не выбрана — показываем все
             tr.style.display = '';
             return;
         }
@@ -765,7 +760,6 @@ function applyDateFilter() {
     recalcStats();
 }
 
-// П.3: пересчет статистики по видимым строкам
 function recalcStats() {
     let warmCount = 0, warmPallets = 0, coldCount = 0, coldPallets = 0;
     const rows = document.querySelectorAll('#gpTableBody tr');
@@ -828,7 +822,7 @@ function toggleSelectAll() {
 }
 
 // =========================================================================
-// ЛОГИКА КМ (Контрольный мастер)
+// ЛОГИКА КМ/УЛ (Отбор/Списание)
 // =========================================================================
 let pendingChanges = {};
 function toggleQcCell(el) {
@@ -870,7 +864,7 @@ function saveQcChanges() {
 }
 
 // =========================================================================
-// ЛОГИКА УЛ (Уполномоченное лицо)
+// ЛОГИКА УЛ
 // =========================================================================
 let pendingUlChanges = {};
 let pendingComments = {};
@@ -879,15 +873,43 @@ function changeUlStatus(selectEl) {
     pendingUlChanges[selectEl.dataset.id] = selectEl.value;
 }
 function saveUlChanges() {
-    const changesArray = [];
+    const ulArray = [];
     const allIds = new Set([...Object.keys(pendingUlChanges), ...Object.keys(pendingComments)]);
     for (const id of allIds) {
-        changesArray.push({ id: parseInt(id), ul_status: pendingUlChanges[id] || null, comments: pendingComments[id] !== undefined ? pendingComments[id] : null });
+        ulArray.push({ id: parseInt(id), ul_status: pendingUlChanges[id] || null, comments: pendingComments[id] !== undefined ? pendingComments[id] : null });
     }
-    if (changesArray.length === 0) { alert('Нет изменений для сохранения.'); return; }
-    fetch('/gp/save_ul_changes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes: changesArray }) })
-    .then(res => res.json()).then(data => { if (data.success) window.location.reload(); else alert('Ошибка: ' + data.error); })
-    .catch(e => alert('Ошибка сети при сохранении'));
+    const qcArray = [];
+    for (const [id, fields] of Object.entries(pendingChanges)) {
+        qcArray.push({ id: parseInt(id), sampling_done: fields.sampling_done !== undefined ? fields.sampling_done : null, sap_writeoff_done: fields.sap_writeoff_done !== undefined ? fields.sap_writeoff_done : null });
+    }
+
+    if (ulArray.length === 0 && qcArray.length === 0) {
+        alert('Нет изменений для сохранения.');
+        return;
+    }
+
+    const promises = [];
+    if (ulArray.length > 0) {
+        promises.push(fetch('/gp/save_ul_changes', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ changes: ulArray })
+        }));
+    }
+    if (qcArray.length > 0) {
+        promises.push(fetch('/gp/save_qc_changes', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ changes: qcArray })
+        }));
+    }
+
+    Promise.all(promises)
+        .then(results => Promise.all(results.map(r => r.json())))
+        .then(datas => {
+            const fail = datas.find(d => !d.success);
+            if (fail) alert('Ошибка: ' + fail.error);
+            else window.location.reload();
+        })
+        .catch(e => alert('Ошибка сети при сохранении'));
 }
 function applyBulkUlStatus(newStatus) {
     if (!newStatus) return;
@@ -1080,7 +1102,6 @@ window.editFullRow = function(item) {
     document.getElementById('e_humidity').value = item.humidity; document.getElementById('e_comments').value = item.comments || '';
     document.getElementById('e_shipment_date').value = item.shipment_date || '';
 
-    // П.1: заполняем новые поля
     document.getElementById('e_shipped_by').value = item.shipped_by || '';
     document.getElementById('e_shipped_date').value = item.shipped_date || '';
 };
@@ -1099,7 +1120,6 @@ document.getElementById('editForm').addEventListener('submit', async function(e)
     } catch (e) { alert('Ошибка сети'); }
 });
 
-// Инициализация статистики при загрузке
 window.addEventListener('DOMContentLoaded', () => {
     recalcStats();
 });
