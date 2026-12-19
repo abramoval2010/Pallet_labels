@@ -267,6 +267,14 @@ h1 { color: #1a237e; margin-bottom: 10px; display: flex; align-items: center; ga
         </form>
     </div>
 </div>
+    <div class="settings-section" style="border-left-color: #2196f3;">
+    <h2><span class="icon">🚚</span>Настройка маршрутов самовывоза от поставщика</h2>
+    <div class="desc">Добавление и удаление маршрутов самовывоза грузов от поставщиков</div>
+    <div class="admin-actions">
+        <a href="{{ url_for('settings.pickup_routes_settings') }}" class="btn btn-primary">🚚 Настроить маршруты самовывоза</a>
+    </div>
+</div>
+
 {% endif %}
 
 {% if is_manager %}

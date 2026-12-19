@@ -7,6 +7,7 @@ from app.services.file_utils import get_available_drives, get_subdirectories
 
 settings_bp = Blueprint('settings', __name__)
 
+
 @settings_bp.route('/settings', methods=['GET', 'POST'])
 @login_required
 def settings_page():
@@ -78,7 +79,6 @@ def settings_page():
                         flash(f'Ошибка при формировании учебной базы: {message}', 'danger')
                 return redirect(url_for('settings.settings_page'))
 
-            # П.3: копирование рабочей ГП в учебную ГП
             if action == 'copy_gp_db':
                 if session.get('user_rights') == 'Администратор':
                     gp_db = current_app.config.get('gp_series_db')
@@ -104,7 +104,6 @@ def settings_page():
                     flash('Доступ запрещён.', 'danger')
                 return redirect(url_for('settings.settings_page'))
 
-            # П.4: РО по умолчанию
             if action == 'po_settings':
                 if session.get('user_rights') in ['Администратор', 'Менеджер ОСЛ']:
                     try:
@@ -170,3 +169,53 @@ def settings_page():
     except Exception as e:
         flash(f'Ошибка загрузки настроек: {str(e)}', 'danger')
         return redirect(url_for('main.index'))
+
+
+# =========================================================================
+# НАСТРОЙКА МАРШРУТОВ САМОВЫВОЗА
+# =========================================================================
+@settings_bp.route('/settings/pickup_routes')
+@login_required
+def pickup_routes_settings():
+    if session.get('user_rights') not in ['Администратор', 'Менеджер ОСЛ']:
+        flash('Доступ запрещён', 'danger')
+        return redirect(url_for('settings.settings_page'))
+    transport_db = current_app.config.get('transport_db')
+    routes = transport_db.get_pickup_routes(include_deleted=True)
+    return render_template('transport_pickup_settings.html', routes=routes)
+
+
+@settings_bp.route('/settings/pickup_routes/add', methods=['POST'])
+@login_required
+def pickup_route_add():
+    if session.get('user_rights') not in ['Администратор', 'Менеджер ОСЛ']:
+        flash('Доступ запрещён', 'danger')
+        return redirect(url_for('settings.settings_page'))
+    transport_db = current_app.config.get('transport_db')
+    success, message = transport_db.add_pickup_route(request.form)
+    flash(message, 'success' if success else 'danger')
+    return redirect(url_for('settings.pickup_routes_settings'))
+
+
+@settings_bp.route('/settings/pickup_routes/update/<int:route_id>', methods=['POST'])
+@login_required
+def pickup_route_update(route_id):
+    if session.get('user_rights') not in ['Администратор', 'Менеджер ОСЛ']:
+        flash('Доступ запрещён', 'danger')
+        return redirect(url_for('settings.settings_page'))
+    transport_db = current_app.config.get('transport_db')
+    success, message = transport_db.update_pickup_route(route_id, request.form)
+    flash(message, 'success' if success else 'danger')
+    return redirect(url_for('settings.pickup_routes_settings'))
+
+
+@settings_bp.route('/settings/pickup_routes/delete/<int:route_id>', methods=['POST'])
+@login_required
+def pickup_route_delete(route_id):
+    if session.get('user_rights') not in ['Администратор', 'Менеджер ОСЛ']:
+        flash('Доступ запрещён', 'danger')
+        return redirect(url_for('settings.settings_page'))
+    transport_db = current_app.config.get('transport_db')
+    success, message = transport_db.soft_delete_pickup_route(route_id)
+    flash(message, 'success' if success else 'danger')
+    return redirect(url_for('settings.pickup_routes_settings'))

@@ -1,10 +1,10 @@
 # app/routes/admin.py
+import re
 import os
 import tempfile
 from openpyxl import load_workbook, Workbook
 from openpyxl.styles import Font, Alignment, PatternFill
-from flask import current_app, Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, \
-    send_file
+from flask import current_app, Blueprint, render_template, request, redirect, url_for, session, flash, jsonify, send_file
 from app.utils.decorators import manager_required, admin_required
 from app.services.transport_generator import generate_transport_docx
 
@@ -258,14 +258,31 @@ def transport_download_docx(table_mode, req_id):
         return redirect(url_for('admin.transport_admin', table_mode=table_mode))
 
     try:
-        route_name = 'РТЭ Вольгинский - Доминанта'
-        sender = (req.get('sender') or '').lower()
-        receiver = (req.get('receiver') or '').lower()
-        if 'доминант' in sender and 'вольгин' in receiver:
-            route_name = 'РТЭ Доминанта - Вольгинский'
+        route_name = req.get('route_name') or ''
+        if not route_name:
+            sender = (req.get('sender') or '').lower()
+            receiver = (req.get('receiver') or '').lower()
+            if 'доминант' in sender and 'вольгин' in receiver:
+                route_name = 'РТЭ Доминанта - Вольгинский'
+            else:
+                route_name = 'РТЭ Вольгинский - Доминанта'
 
         data = dict(req)
         data['route_name'] = route_name
+
+        # Стоимость груза из comments, если cost не задан
+        cost_val = data.get('cost')
+        if cost_val is None or cost_val == '':
+            comments = data.get('comments') or ''
+            m = re.search(r'Стоимость груза\s*([\d\s]+)', comments)
+            if m:
+                cost_raw = m.group(1).replace(' ', '').strip()
+                try:
+                    cost_val = int(float(cost_raw))
+                except (ValueError, TypeError):
+                    cost_val = None
+        if cost_val is not None:
+            data['cost'] = cost_val
 
         save_dir = tempfile.mkdtemp()
         filepath, filename = generate_transport_docx(data, save_dir)
@@ -280,6 +297,8 @@ def transport_download_docx(table_mode, req_id):
         )
     except Exception as e:
         print(f"Ошибка при формировании бланка: {e}")
+        import traceback
+        traceback.print_exc()
         flash(f'Ошибка при формировании бланка: {str(e)}', 'danger')
         return redirect(url_for('admin.transport_admin', table_mode=table_mode))
 
@@ -299,7 +318,6 @@ def transport_export(table_mode):
     ws = wb.active
     ws.title = f"Заявки ({table_mode})"
 
-    # П.1: Все поля из БД
     headers = [
         ('id', 'ID'), ('order_number', 'Номер поручения'), ('order_date', 'Дата поручения'),
         ('sender', 'Отправитель'), ('loading_place', 'Место подачи'), ('loading_contact', 'Контакт на загрузке'),
@@ -311,7 +329,7 @@ def transport_export(table_mode):
         ('vehicle_number', 'Номер ТС'), ('author', 'Автор'), ('po', 'PO'),
         ('loading_date', 'Дата загрузки'), ('loading_time', 'Время загрузки'),
         ('supply_date', 'Дата подачи ТС'), ('supply_time', 'Время подачи ТС'),
-        ('created_at', 'Создана')
+        ('route_name', 'Маршрут'), ('created_at', 'Создана')
     ]
 
     header_font = Font(bold=True, color="FFFFFF")
@@ -347,7 +365,6 @@ def transport_export(table_mode):
 @admin_bp.route('/admin/transport/import/<table_mode>', methods=['POST'])
 @admin_required
 def transport_import(table_mode):
-    """П.2: Импорт заявок из Excel. Обновляет по номеру поручения или добавляет новую."""
     if table_mode not in ['working', 'training']:
         return jsonify({'success': False, 'error': 'Неверный тип таблицы'}), 400
 
@@ -362,7 +379,6 @@ def transport_import(table_mode):
         wb = load_workbook(file, data_only=True)
         ws = wb.active
 
-        # Ищем строку заголовков (первую непустую)
         headers_row = None
         for row in ws.iter_rows(min_row=1, max_row=10):
             if any(cell.value for cell in row):
@@ -372,7 +388,6 @@ def transport_import(table_mode):
         if not headers_row:
             return jsonify({'success': False, 'error': 'Файл пуст'}), 400
 
-        # Карта заголовков: "Номер поручения" -> индекс колонки
         headers = {}
         for cell in headers_row:
             if cell.value:
@@ -396,7 +411,8 @@ def transport_import(table_mode):
             'Данные водителя': 'driver_data', 'Телефон водителя': 'driver_phone',
             'Номер ТС': 'vehicle_number', 'Автор': 'author', 'PO': 'po',
             'Дата загрузки': 'loading_date', 'Время загрузки': 'loading_time',
-            'Дата подачи ТС': 'supply_date', 'Время подачи ТС': 'supply_time'
+            'Дата подачи ТС': 'supply_date', 'Время подачи ТС': 'supply_time',
+            'Маршрут': 'route_name'
         }
 
         added_count = 0
@@ -407,14 +423,12 @@ def transport_import(table_mode):
             if not any(cell.value for cell in row):
                 continue
 
-            # Собираем data из строки
             data = {}
             for title, field in field_map.items():
                 if title in headers:
                     col_idx = headers[title] - 1
                     val = row[col_idx].value if col_idx < len(row) else None
                     if val is not None:
-                        # Для дат из Excel может прийти datetime
                         if field in ['order_date', 'supply_date', 'delivery_date', 'loading_date']:
                             if hasattr(val, 'strftime'):
                                 val = val.strftime('%Y-%m-%d')
@@ -426,12 +440,10 @@ def transport_import(table_mode):
                 skipped_count += 1
                 continue
 
-            # Устанавливаем дефолтные значения для полей, которых может не быть
             for field in field_map.values():
                 if field not in data:
                     data[field] = None if field in ['quantity', 'po'] else ''
 
-            # Преобразуем числовые поля
             try:
                 data['quantity'] = int(float(data['quantity'])) if data['quantity'] else 0
             except (ValueError, TypeError):
@@ -441,7 +453,6 @@ def transport_import(table_mode):
             except (ValueError, TypeError):
                 data['po'] = 0
 
-            # Ищем в БД по номеру
             existing = transport_db.get_request_by_order_number(table_name, data['order_number'])
             if existing:
                 transport_db.update_request(table_name, existing['id'], data)
@@ -450,7 +461,6 @@ def transport_import(table_mode):
                 transport_db.add_request(table_name, data)
                 added_count += 1
 
-        # Логирование
         db = current_app.config.get('db')
         db.log_action(session['user'], 'TRANSPORT_IMPORT',
                       f"Импорт в {table_mode}: добавлено {added_count}, обновлено {updated_count}, пропущено {skipped_count}.")

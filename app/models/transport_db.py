@@ -55,6 +55,7 @@ class TransportDatabase:
                         loading_time TEXT,
                         supply_date TEXT,
                         supply_time TEXT,
+                        route_name TEXT,
                         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
                 ''')
@@ -64,15 +65,37 @@ class TransportDatabase:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN supply_date TEXT")
                 if 'supply_time' not in columns:
                     cursor.execute(f"ALTER TABLE {table} ADD COLUMN supply_time TEXT")
+                if 'route_name' not in columns:
+                    cursor.execute(f"ALTER TABLE {table} ADD COLUMN route_name TEXT")
+            self._init_pickup_table(cursor)
             conn.commit()
 
+    def _init_pickup_table(self, cursor):
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS pickup_routes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_name TEXT NOT NULL,
+                short_name TEXT NOT NULL,
+                loading_place TEXT DEFAULT '',
+                delivery_target TEXT NOT NULL DEFAULT 'В Доминанту',
+                loading_contact TEXT,
+                is_deleted INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        cursor.execute("PRAGMA table_info(pickup_routes)")
+        cols = [c[1] for c in cursor.fetchall()]
+        if 'is_deleted' not in cols:
+            cursor.execute("ALTER TABLE pickup_routes ADD COLUMN is_deleted INTEGER DEFAULT 0")
+        for col in ['sender_name', 'short_name', 'loading_place', 'loading_contact']:
+            if col in cols:
+                cursor.execute(f"CREATE INDEX IF NOT EXISTS idx_pickup_{col} ON pickup_routes({col})")
+
     def copy_working_to_training(self):
-        """Копирует все записи из рабочей таблицы в учебную. Возвращает (success, message)."""
         try:
             with self.get_connection() as conn:
                 cursor = conn.cursor()
 
-                # Убедимся, что колонки supply_date/supply_time есть в обеих таблицах
                 for table in ['transport_working', 'transport_training']:
                     cursor.execute(f"PRAGMA table_info({table})")
                     cols = [c[1] for c in cursor.fetchall()]
@@ -80,6 +103,8 @@ class TransportDatabase:
                         cursor.execute(f"ALTER TABLE {table} ADD COLUMN supply_date TEXT")
                     if 'supply_time' not in cols:
                         cursor.execute(f"ALTER TABLE {table} ADD COLUMN supply_time TEXT")
+                    if 'route_name' not in cols:
+                        cursor.execute(f"ALTER TABLE {table} ADD COLUMN route_name TEXT")
 
                 cursor.execute("SELECT COUNT(*) FROM transport_working")
                 src_count = cursor.fetchone()[0]
@@ -92,7 +117,7 @@ class TransportDatabase:
                         unloading_contact, cargo_name, quantity, vehicle_type,
                         temperature_mode, comments, driver_name, driver_data,
                         driver_phone, vehicle_number, author, po, loading_date, loading_time,
-                        supply_date, supply_time
+                        supply_date, supply_time, route_name
                     )
                     SELECT 
                         order_number, order_date, sender, loading_place, loading_contact,
@@ -100,7 +125,7 @@ class TransportDatabase:
                         unloading_contact, cargo_name, quantity, vehicle_type,
                         temperature_mode, comments, driver_name, driver_data,
                         driver_phone, vehicle_number, author, po, loading_date, loading_time,
-                        supply_date, supply_time
+                        supply_date, supply_time, route_name
                     FROM transport_working
                 ''')
                 conn.commit()
@@ -136,8 +161,8 @@ class TransportDatabase:
                     unloading_contact, cargo_name, quantity, vehicle_type,
                     temperature_mode, comments, driver_name, driver_data,
                     driver_phone, vehicle_number, author, po, loading_date, loading_time,
-                    supply_date, supply_time
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    supply_date, supply_time, route_name
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 data['order_number'], data['order_date'], data['sender'],
                 data['loading_place'], data['loading_contact'], data['delivery_date'],
@@ -147,7 +172,8 @@ class TransportDatabase:
                 data['driver_name'], data['driver_data'], data['driver_phone'],
                 data['vehicle_number'], data['author'], data['po'],
                 data.get('loading_date', ''), data.get('loading_time', ''),
-                data.get('supply_date', ''), data.get('supply_time', '')
+                data.get('supply_date', ''), data.get('supply_time', ''),
+                data.get('route_name', '')
             ))
             conn.commit()
             return cursor.lastrowid
@@ -212,3 +238,77 @@ class TransportDatabase:
             cursor.execute(f"DELETE FROM {table_name} WHERE id = ?", (req_id,))
             conn.commit()
             return True
+
+    # =========================================================================
+    # МАРШРУТЫ САМОВЫВОЗА
+    # =========================================================================
+    def get_pickup_routes(self, include_deleted=False):
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            self._init_pickup_table(cursor)
+            if include_deleted:
+                cursor.execute("SELECT * FROM pickup_routes ORDER BY short_name")
+            else:
+                cursor.execute("SELECT * FROM pickup_routes WHERE is_deleted = 0 ORDER BY short_name")
+            return [dict(r) for r in cursor.fetchall()]
+
+    def get_pickup_route(self, route_id):
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            self._init_pickup_table(cursor)
+            cursor.execute("SELECT * FROM pickup_routes WHERE id = ? AND is_deleted = 0", (route_id,))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+
+    def add_pickup_route(self, data):
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                self._init_pickup_table(cursor)
+                cursor.execute('''
+                    INSERT INTO pickup_routes (sender_name, short_name, loading_place, delivery_target, loading_contact)
+                    VALUES (?, ?, ?, ?, ?)
+                ''', (
+                    data.get('sender_name', ''),
+                    data.get('short_name', ''),
+                    data.get('loading_place', ''),
+                    data.get('delivery_target', 'В Доминанту'),
+                    data.get('loading_contact', '')
+                ))
+                conn.commit()
+                return True, "Маршрут добавлен"
+        except Exception as e:
+            return False, f"Ошибка: {str(e)}"
+
+    def update_pickup_route(self, route_id, data):
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                self._init_pickup_table(cursor)
+                cursor.execute('''
+                    UPDATE pickup_routes
+                    SET sender_name = ?, short_name = ?, loading_place = ?, delivery_target = ?, loading_contact = ?
+                    WHERE id = ?
+                ''', (
+                    data.get('sender_name', ''),
+                    data.get('short_name', ''),
+                    data.get('loading_place', ''),
+                    data.get('delivery_target', 'В Доминанту'),
+                    data.get('loading_contact', ''),
+                    route_id
+                ))
+                conn.commit()
+                return True, "Маршрут обновлён"
+        except Exception as e:
+            return False, f"Ошибка: {str(e)}"
+
+    def soft_delete_pickup_route(self, route_id):
+        try:
+            with self.get_connection() as conn:
+                cursor = conn.cursor()
+                self._init_pickup_table(cursor)
+                cursor.execute("UPDATE pickup_routes SET is_deleted = 1 WHERE id = ?", (route_id,))
+                conn.commit()
+                return True, "Маршрут помечен на удаление"
+        except Exception as e:
+            return False, f"Ошибка: {str(e)}"

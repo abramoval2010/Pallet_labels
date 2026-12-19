@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Заявка самовывоза</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <style>
+        .container { max-width: 700px; margin: 50px auto; background: white; border-radius: 20px; padding: 40px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15); }
+        h1 { color: #1a237e; margin-bottom: 25px; text-align: center; }
+        .warning-banner { background: #fff3cd; color: #856404; padding: 12px 20px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; text-align: center; border-left: 4px solid #ffc107; }
+        .route-info { background: #e3f2fd; padding: 15px; border-radius: 10px; margin-bottom: 20px; }
+        .route-info div { margin-bottom: 5px; font-size: 14px; }
+        .route-info strong { color: #0d47a1; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 500; }
+        .form-group input, .form-group select { width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 8px; font-size: 14px; }
+        .form-group input:focus, .form-group select:focus { outline: none; border-color: #2196f3; }
+        .btn-submit { width: 100%; padding: 15px; font-size: 18px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+{% if is_training %}
+<div style="background-color: #fff3cd; color: #856404; text-align: center; padding: 15px; font-weight: bold; border-bottom: 2px solid #ffeeba; font-size: 18px;">
+    ⚠️ Учебная база данных. Не для реальных заявок
+</div>
+{% endif %}
+<div class="container">
+    <div class="warning-banner">⚠️ Заполнение РО обязательно (берется из заявки заказчика)</div>
+    <h1>🚚 Заявка самовывоза</h1>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div class="route-info">
+        <div><strong>Грузоотправитель:</strong> {{ route.sender_name }}</div>
+        <div><strong>Краткое наименование:</strong> {{ route.short_name }}</div>
+    </div>
+
+    <form method="POST" onsubmit="return validatePickupForm()">
+        <div class="form-group">
+            <label>Дата погрузки</label>
+            <input type="date" name="loading_date" value="{{ default_date }}" required>
+        </div>
+        <div class="form-group">
+            <label>Время погрузки</label>
+            <input type="time" name="loading_time" value="09:00" required>
+        </div>
+        <div class="form-group">
+            <label>Место подачи</label>
+            <input type="text" name="loading_place" value="{{ route.loading_place or '' }}" required placeholder="Адрес места подачи ТС">
+        </div>
+        <div class="form-group">
+            <label>Контактное лицо (загрузка)</label>
+            <input type="text" name="loading_contact" value="{{ route.loading_contact or '' }}" placeholder="Контактное лицо на месте загрузки">
+        </div>
+        <div class="form-group">
+            <label>Место доставки</label>
+            <select name="delivery_target" required>
+                <option value="Доминанта" {% if route.delivery_target == 'В Доминанту' %}selected{% endif %}>Доминанта</option>
+                <option value="Вольгинский" {% if route.delivery_target == 'В Вольгинский' %}selected{% endif %}>Вольгинский</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Время доставки</label>
+            <input type="text" name="delivery_time" value="с 12:00 до 16:00" required placeholder="Например: с 12:00 до 16:00">
+        </div>
+        <div class="form-group">
+            <label>Наименование груза</label>
+            <input type="text" name="cargo_name" required>
+        </div>
+        <div class="form-group">
+            <label>Количество паллет</label>
+            <input type="number" name="quantity" value="33" min="1" required>
+        </div>
+        <div class="form-group">
+            <label>Тип требуемого ТС</label>
+            <select name="vehicle_type" required>
+                <option value="Рефрижератор, 20 тн" selected>Рефрижератор, 20 тн</option>
+                <option value="Тент, 20 тн">Тент, 20 тн</option>
+                <option value="Рефрижератор, 10 тн">Рефрижератор, 10 тн</option>
+                <option value="Тент, 10 тн">Тент, 10 тн</option>
+                <option value="Рефрижератор, 5 тн">Рефрижератор, 5 тн</option>
+                <option value="Тент, 5 тн">Тент, 5 тн</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Температурный режим</label>
+            <select name="temp_mode" required>
+                <option value="от +15°C до +25°C. Влажность не выше 65%">от +15°C до +25°C. Влажность не выше 65%</option>
+                <option value="от +15°C до +25°C. Влажность не выше 60%">от +15°C до +25°C. Влажность не выше 60%</option>
+                <option value="от +2°C до +8°C">от +2°C до +8°C</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Стоимость груза (руб.)</label>
+            <input type="number" name="cost" step="0.01" min="0" required placeholder="Например, 5000000">
+        </div>
+        <div class="form-group">
+            <label>РО (номер поручения, не более 10 цифр)</label>
+            <input type="text" name="po" id="po_input" inputmode="numeric" maxlength="10" pattern="\d{1,10}" required
+                   placeholder="Введите РО из заявки заказчика"
+                   oninput="filterPoInput(this)" onpaste="return handlePoPaste(event, this)">
+        </div>
+        <button type="submit" class="btn btn-primary btn-submit">Сформировать заявку</button>
+        <a href="{{ url_for('transport.pickup_menu') }}" class="btn btn-secondary" style="width: 100%; text-align: center; margin-top: 10px; box-sizing: border-box;">Отмена</a>
+    </form>
+</div>
+
+<script>
+    function filterPoInput(el) {
+        el.value = el.value.replace(/\D/g, '').slice(0, 10);
+    }
+    function handlePoPaste(e, el) {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData('text');
+        const digits = String(text).replace(/\D/g, '').slice(0, 10);
+        el.value = digits;
+        return false;
+    }
+    function validatePickupForm() {
+        const po = document.getElementById('po_input').value.trim();
+        if (!/^\d{1,10}$/.test(po) || parseInt(po, 10) <= 0) {
+            alert('РО должно быть числом от 1 до 10 цифр (и не равно 0)');
+            return false;
+        }
+        return true;
+    }
+</script>
+</body>
+</html>

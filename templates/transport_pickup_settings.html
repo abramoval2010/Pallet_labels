@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Настройка маршрутов самовывоза</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <style>
+        .container { max-width: 1100px; margin: 20px auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15); }
+        h1 { color: #1a237e; margin-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+        th, td { padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: left; }
+        th { background: #1a237e; color: white; }
+        .deleted { opacity: 0.5; text-decoration: line-through; }
+        .btn-sm { padding: 4px 10px; font-size: 12px; }
+        .form-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+        .form-row input, .form-row select { padding: 8px; border: 2px solid #e0e0e0; border-radius: 6px; }
+        .form-row label { font-size: 12px; font-weight: 600; display: block; margin-bottom: 3px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🚚 Настройка маршрутов самовывоза</h1>
+    <a href="{{ url_for('settings.settings_page') }}" class="btn btn-secondary" style="margin-bottom: 20px;">⬅ Назад в настройки</a>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <div style="background: #f8f9fa; padding: 20px; border-radius: 10px; margin-bottom: 20px;">
+        <h3>Добавить маршрут</h3>
+        <form method="POST" action="{{ url_for('settings.pickup_route_add') }}">
+            <div class="form-row">
+                <div><label>Грузоотправитель</label><input name="sender_name" required></div>
+                <div><label>Краткое наименование</label><input name="short_name" required></div>
+                <div><label>Адрес доставки</label>
+                    <select name="delivery_target">
+                        <option value="В Доминанту">В Доминанту</option>
+                        <option value="В Вольгинский">В Вольгинский</option>
+                    </select>
+                </div>
+                <div><label>Контактное лицо (загрузка)</label><input name="loading_contact"></div>
+            </div>
+            <button type="submit" class="btn btn-primary">➕ Добавить</button>
+        </form>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th><th>Грузоотправитель</th><th>Краткое</th><th>Доставка</th><th>Контакт</th><th>Действие</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for r in routes %}
+            <tr class="{% if r.is_deleted %}deleted{% endif %}">
+                <td>{{ r.id }}</td>
+                <td>{{ r.sender_name }}</td>
+                <td>{{ r.short_name }}</td>
+                <td>{{ r.delivery_target }}</td>
+                <td>{{ r.loading_contact }}</td>
+                <td>
+                    {% if not r.is_deleted %}
+                    <form method="POST" action="{{ url_for('settings.pickup_route_delete', route_id=r.id) }}" style="display:inline;" onsubmit="return confirm('Пометить на удаление?')">
+                        <button type="submit" class="btn btn-danger btn-sm">🗑️ Пометить на удаление</button>
+                    </form>
+                    {% else %}
+                    <span style="color:#999;">Удалён</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

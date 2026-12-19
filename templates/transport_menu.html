@@ -12,6 +12,8 @@
         .menu-item:hover { transform: translateY(-5px); border-color: #2196f3; box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15); }
         .admin-item { background: #f3e5f5; color: #6a1b9a; border-color: #ce93d8; margin-top: 40px; }
         .admin-item:hover { border-color: #9c27b0; }
+        .pickup-item { background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7; }
+        .pickup-item:hover { border-color: #4caf50; }
         .back-link { display: inline-block; margin-top: 30px; color: #2196f3; text-decoration: none; font-size: 16px; }
         .back-link:hover { text-decoration: underline; }
     </style>
@@ -32,6 +34,12 @@
     <a href="{{ url_for('transport.form', route_type='mat_dom_vol') }}" class="menu-item">
         📦 Сырье и материалы. Доминанта - Вольгинский
     </a>
+
+    {% if session.get('user_rights') in ['Администратор', 'Менеджер ОСЛ', 'Мастер/оператор СиМ'] %}
+    <a href="{{ url_for('transport.pickup_menu') }}" class="menu-item pickup-item">
+        🚚 Самовывоз от поставщика
+    </a>
+    {% endif %}
 
     {% if session.get('user_rights') == 'Администратор' %}
     <a href="{{ url_for('admin.transport_admin', table_mode='working') }}" class="menu-item admin-item">

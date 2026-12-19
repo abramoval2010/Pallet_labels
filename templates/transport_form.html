@@ -70,6 +70,13 @@
             </select>
         </div>
 
+        <div class="form-group">
+            <label>РО (номер поручения, не более 10 цифр)</label>
+            <input type="text" name="po" id="po_input" value="{{ default_po|default(0) }}"
+                   inputmode="numeric" maxlength="10" pattern="\d{1,10}" required
+                   oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10)">
+        </div>
+
         <button type="submit" class="btn btn-primary btn-submit">Сформировать и отправить заявки</button>
         <a href="{{ url_for('main.index') }}" class="btn btn-secondary" style="width: 100%; text-align: center; margin-top: 10px; box-sizing: border-box;">Отмена</a>
     </form>

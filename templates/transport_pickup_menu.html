@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Самовывоз от поставщика</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/common.css') }}">
+    <style>
+        .container { max-width: 700px; margin: 50px auto; background: white; border-radius: 20px; padding: 40px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15); }
+        h1 { color: #1a237e; margin-bottom: 30px; text-align: center; }
+        .route-item { display: block; background: #f8f9fa; padding: 20px; margin-bottom: 15px; border-radius: 12px; text-decoration: none; color: #1a237e; font-weight: 500; transition: all 0.2s; border: 2px solid transparent; font-size: 16px; }
+        .route-item:hover { border-color: #2196f3; transform: translateY(-3px); }
+        .route-item .short { font-size: 16px; color: #1a237e; font-weight: 600; }
+        .route-item .addr { font-size: 13px; color: #666; margin-top: 5px; }
+        .actions { margin-top: 30px; display: flex; gap: 15px; justify-content: center; }
+        .empty { text-align: center; color: #999; padding: 40px 20px; font-size: 16px; }
+    </style>
+</head>
+<body>
+{% if is_training %}
+<div style="background-color: #fff3cd; color: #856404; text-align: center; padding: 15px; font-weight: bold; border-bottom: 2px solid #ffeeba; font-size: 18px;">
+    ⚠️ Учебная база данных. Не для реальных заявок
+</div>
+{% endif %}
+<div class="container">
+    <h1>🚚 Самовывоз от поставщика</h1>
+    {% if routes %}
+        {% for r in routes %}
+        <a href="{{ url_for('transport.pickup_form', route_id=r.id) }}" class="route-item">
+            <div class="short">{{ r.short_name }}</div>
+            {% if r.loading_place %}
+            <div class="addr">{{ r.loading_place }}</div>
+            {% endif %}
+        </a>
+        {% endfor %}
+    {% else %}
+        <div class="empty">Нет доступных маршрутов самовывоза</div>
+    {% endif %}
+    <div class="actions">
+        <a href="{{ url_for('transport.menu') }}" class="btn btn-secondary">⬅ Назад</a>
+        <a href="{{ url_for('main.index') }}" class="btn btn-primary">🏠 В главное меню</a>
+    </div>
+</div>
+</body>
+</html>
