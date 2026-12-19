@@ -49,5 +49,24 @@
 
     <a href="/" class="back-link">🏠 На главную</a>
 </div>
+
+{% if request.args.get('download') %}
+<script>
+    (function() {
+        var filename = {{ request.args.get('download')|tojson }};
+        if (filename) {
+            var url = "{{ url_for('transport.download_file', filename='__PLACEHOLDER__') }}".replace('__PLACEHOLDER__', encodeURIComponent(filename));
+            setTimeout(function() {
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }, 300);
+        }
+    })();
+</script>
+{% endif %}
 </body>
 </html>

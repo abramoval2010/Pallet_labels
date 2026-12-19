@@ -365,9 +365,8 @@ def pickup_form(route_id):
         db.log_action(session['user'], 'TRANSPORT_PICKUP_ORDER',
                       f"Создана заявка самовывоза №{current_order_number} от {route.get('short_name', '')}")
 
-        flash(f'Заявка самовывоза №{current_order_number} сформирована (файл {filename}). '
-              f'Скачать можно в разделе «Редактирование заявок» → «Бланк заявки».', 'success')
-        return redirect(url_for('transport.menu'))
+        flash(f'Заявка самовывоза №{current_order_number} сформирована.', 'success')
+        return redirect(url_for('transport.menu', download=filename))
 
     except Exception as e:
         traceback.print_exc()
