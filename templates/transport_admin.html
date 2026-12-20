@@ -249,7 +249,7 @@
 
         if (downloadBlankBtn) {
             if (req.id) {
-                downloadBlankBtn.href = `/admin/transport/download_docx/${tableMode}/${req.id}`;
+                downloadBlankBtn.href = `/admin/transport/download_docx/${tableMode}/${req.id}?t=${Date.now()}`;
                 downloadBlankBtn.style.display = 'block';
             } else {
                 downloadBlankBtn.href = '#';

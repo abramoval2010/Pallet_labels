@@ -262,7 +262,7 @@ def pickup_form(route_id):
         loading_time = request.form.get('loading_time', '').strip() or '09:00'
         loading_place = request.form.get('loading_place', '').strip()
         loading_contact = request.form.get('loading_contact', '').strip()
-        delivery_target = request.form.get('delivery_target', '').strip()
+        delivery_target = request.form.get('delivery_target', 'Доминанта').strip()
         delivery_time = request.form.get('delivery_time', '').strip() or 'с 12:00 до 16:00'
         cargo_name = request.form.get('cargo_name', '').strip()
         quantity = int(request.form.get('quantity', 33))
@@ -275,7 +275,7 @@ def pickup_form(route_id):
             flash('РО должно быть числом до 10 знаков', 'danger')
             return redirect(url_for('transport.pickup_form', route_id=route_id))
 
-        if not loading_date_str or not loading_time or not loading_place or not cargo_name or not temp_mode or not cost or not delivery_target:
+        if not loading_date_str or not loading_time or not loading_place or not cargo_name or not temp_mode or not cost:
             flash('Заполните все поля', 'danger')
             return redirect(url_for('transport.pickup_form', route_id=route_id))
 

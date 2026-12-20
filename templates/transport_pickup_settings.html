@@ -9,13 +9,15 @@
         .container { max-width: 1100px; margin: 20px auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15); }
         h1 { color: #1a237e; margin-bottom: 20px; }
         table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
-        th, td { padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: left; }
+        th, td { padding: 8px; border-bottom: 1px solid #e0e0e0; text-align: left; vertical-align: top; }
         th { background: #1a237e; color: white; }
         .deleted { opacity: 0.5; text-decoration: line-through; }
         .btn-sm { padding: 4px 10px; font-size: 12px; }
-        .form-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
-        .form-row input, .form-row select { padding: 8px; border: 2px solid #e0e0e0; border-radius: 6px; }
+        .form-row { display: grid; grid-template-columns: 1.2fr 1.2fr 2.6fr 1.5fr; gap: 10px; margin-bottom: 20px; align-items: end; }
+        .form-row input { padding: 8px; border: 2px solid #e0e0e0; border-radius: 6px; box-sizing: border-box; width: 100%; }
         .form-row label { font-size: 12px; font-weight: 600; display: block; margin-bottom: 3px; }
+        .loading-place-input { max-width: 450px; }
+        .actions-cell { white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -35,15 +37,23 @@
         <h3>Добавить маршрут</h3>
         <form method="POST" action="{{ url_for('settings.pickup_route_add') }}">
             <div class="form-row">
-                <div><label>Грузоотправитель</label><input name="sender_name" required></div>
-                <div><label>Краткое наименование</label><input name="short_name" required></div>
-                <div><label>Адрес доставки</label>
-                    <select name="delivery_target">
-                        <option value="В Доминанту">В Доминанту</option>
-                        <option value="В Вольгинский">В Вольгинский</option>
-                    </select>
+                <div>
+                    <label>Грузоотправитель</label>
+                    <input name="sender_name" required maxlength="255">
                 </div>
-                <div><label>Контактное лицо (загрузка)</label><input name="loading_contact"></div>
+                <div>
+                    <label>Краткое наименование</label>
+                    <input name="short_name" required maxlength="255">
+                </div>
+                <div>
+                    <label>Место подачи</label>
+                    <input name="loading_place" class="loading-place-input" maxlength="255"
+                           placeholder="Адрес места подачи ТС">
+                </div>
+                <div>
+                    <label>Контактное лицо (загрузка)</label>
+                    <input name="loading_contact" maxlength="255">
+                </div>
             </div>
             <button type="submit" class="btn btn-primary">➕ Добавить</button>
         </form>
@@ -52,7 +62,12 @@
     <table>
         <thead>
             <tr>
-                <th>ID</th><th>Грузоотправитель</th><th>Краткое</th><th>Доставка</th><th>Контакт</th><th>Действие</th>
+                <th>ID</th>
+                <th>Грузоотправитель</th>
+                <th>Краткое</th>
+                <th>Место подачи</th>
+                <th>Контакт</th>
+                <th>Действие</th>
             </tr>
         </thead>
         <tbody>
@@ -61,9 +76,9 @@
                 <td>{{ r.id }}</td>
                 <td>{{ r.sender_name }}</td>
                 <td>{{ r.short_name }}</td>
-                <td>{{ r.delivery_target }}</td>
+                <td>{{ r.loading_place }}</td>
                 <td>{{ r.loading_contact }}</td>
-                <td>
+                <td class="actions-cell">
                     {% if not r.is_deleted %}
                     <form method="POST" action="{{ url_for('settings.pickup_route_delete', route_id=r.id) }}" style="display:inline;" onsubmit="return confirm('Пометить на удаление?')">
                         <button type="submit" class="btn btn-danger btn-sm">🗑️ Пометить на удаление</button>

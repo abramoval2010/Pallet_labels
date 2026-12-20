@@ -62,8 +62,8 @@
         <div class="form-group">
             <label>Место доставки</label>
             <select name="delivery_target" required>
-                <option value="Доминанта" {% if route.delivery_target == 'В Доминанту' %}selected{% endif %}>Доминанта</option>
-                <option value="Вольгинский" {% if route.delivery_target == 'В Вольгинский' %}selected{% endif %}>Вольгинский</option>
+                <option value="Доминанта" selected>Доминанта</option>
+                <option value="Вольгинский">Вольгинский</option>
             </select>
         </div>
         <div class="form-group">
@@ -92,8 +92,8 @@
         <div class="form-group">
             <label>Температурный режим</label>
             <select name="temp_mode" required>
+                <option value="от +15°C до +25°C. Влажность не выше 60%" selected>от +15°C до +25°C. Влажность не выше 60%</option>
                 <option value="от +15°C до +25°C. Влажность не выше 65%">от +15°C до +25°C. Влажность не выше 65%</option>
-                <option value="от +15°C до +25°C. Влажность не выше 60%">от +15°C до +25°C. Влажность не выше 60%</option>
                 <option value="от +2°C до +8°C">от +2°C до +8°C</option>
             </select>
         </div>

@@ -258,37 +258,34 @@ def transport_download_docx(table_mode, req_id):
         return redirect(url_for('admin.transport_admin', table_mode=table_mode))
 
     try:
-        route_name = req.get('route_name') or ''
+        data = dict(req)  # свежие данные из БД
+
+        # route_name: из БД, иначе эвристика
+        route_name = data.get('route_name') or ''
         if not route_name:
-            sender = (req.get('sender') or '').lower()
-            receiver = (req.get('receiver') or '').lower()
+            sender = (data.get('sender') or '').lower()
+            receiver = (data.get('receiver') or '').lower()
             if 'доминант' in sender and 'вольгин' in receiver:
                 route_name = 'РТЭ Доминанта - Вольгинский'
             else:
                 route_name = 'РТЭ Вольгинский - Доминанта'
-
-        data = dict(req)
         data['route_name'] = route_name
 
-        # Стоимость груза из comments, если cost не задан
-        cost_val = data.get('cost')
-        if cost_val is None or cost_val == '':
-            comments = data.get('comments') or ''
-            m = re.search(r'Стоимость груза\s*([\d\s]+)', comments)
-            if m:
-                cost_raw = m.group(1).replace(' ', '').strip()
-                try:
-                    cost_val = int(float(cost_raw))
-                except (ValueError, TypeError):
-                    cost_val = None
-        if cost_val is not None:
-            data['cost'] = cost_val
+        # Стоимость груза: ВСЕГДА пытаемся извлечь из comments и ПЕРЕЗАПИСАТЬ
+        comments = data.get('comments') or ''
+        m = re.search(r'Стоимость груза\s*([\d\s\u00a0]+)', comments)
+        if m:
+            cost_raw = m.group(1).replace(' ', '').replace('\u00a0', '').strip()
+            try:
+                data['cost'] = int(float(cost_raw))
+            except (ValueError, TypeError):
+                pass
 
         save_dir = tempfile.mkdtemp()
         filepath, filename = generate_transport_docx(data, save_dir)
         db = current_app.config.get('db')
         db.log_action(session['user'], 'TRANSPORT_DOWNLOAD_DOCX',
-                      f"Сформирован бланк заявки №{req.get('order_number')} ({table_mode}).")
+                      f"Сформирован бланк заявки №{data.get('order_number')} ({table_mode}).")
         return send_file(
             filepath,
             as_attachment=True,

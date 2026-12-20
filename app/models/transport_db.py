@@ -77,7 +77,6 @@ class TransportDatabase:
                 sender_name TEXT NOT NULL,
                 short_name TEXT NOT NULL,
                 loading_place TEXT DEFAULT '',
-                delivery_target TEXT NOT NULL DEFAULT 'В Доминанту',
                 loading_contact TEXT,
                 is_deleted INTEGER DEFAULT 0,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -266,13 +265,12 @@ class TransportDatabase:
                 cursor = conn.cursor()
                 self._init_pickup_table(cursor)
                 cursor.execute('''
-                    INSERT INTO pickup_routes (sender_name, short_name, loading_place, delivery_target, loading_contact)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO pickup_routes (sender_name, short_name, loading_place, loading_contact)
+                    VALUES (?, ?, ?, ?)
                 ''', (
                     data.get('sender_name', ''),
                     data.get('short_name', ''),
                     data.get('loading_place', ''),
-                    data.get('delivery_target', 'В Доминанту'),
                     data.get('loading_contact', '')
                 ))
                 conn.commit()
@@ -287,13 +285,12 @@ class TransportDatabase:
                 self._init_pickup_table(cursor)
                 cursor.execute('''
                     UPDATE pickup_routes
-                    SET sender_name = ?, short_name = ?, loading_place = ?, delivery_target = ?, loading_contact = ?
+                    SET sender_name = ?, short_name = ?, loading_place = ?, loading_contact = ?
                     WHERE id = ?
                 ''', (
                     data.get('sender_name', ''),
                     data.get('short_name', ''),
                     data.get('loading_place', ''),
-                    data.get('delivery_target', 'В Доминанту'),
                     data.get('loading_contact', ''),
                     route_id
                 ))

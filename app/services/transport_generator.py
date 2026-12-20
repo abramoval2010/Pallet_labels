@@ -121,12 +121,15 @@ def generate_transport_docx(data, save_dir):
     sd = _fmt_date_str(sd_raw)
     s_time = data.get('supply_time') or data.get('loading_time') or ''
 
-    cost_val = data.get('cost', 49999990)
-    try:
-        cost_num = int(float(str(cost_val).replace(' ', '').replace(',', '.')))
-        cost_formatted = f"{cost_num:,}".replace(',', ' ')
-    except Exception:
-        cost_formatted = str(cost_val)
+    cost_val = data.get('cost')
+    if cost_val is None or cost_val == '':
+        cost_formatted = ''
+    else:
+        try:
+            cost_num = int(float(str(cost_val).replace(' ', '').replace(',', '.')))
+            cost_formatted = f"{cost_num:,}".replace(',', ' ')
+        except Exception:
+            cost_formatted = str(cost_val)
 
     rows_data = [
         ("Дата и время подачи ТС:", f"{sd} г. в {s_time} ч."),
@@ -141,7 +144,8 @@ def generate_transport_docx(data, save_dir):
         ("Количество паллет/коробов / м³ / вес", f"{data.get('quantity', 33)} паллета"),
         ("Тип требуемого ТС: тип кузова, грузоподъемность, кол-во паллет, м³:", data.get('vehicle_type', '')),
         ("Температурный режим", data.get('temperature_mode', '')),
-        ("Дополнительные комментарии к поездке:", f"Стоимость груза {cost_formatted} руб."),
+        ("Дополнительные комментарии к поездке:",
+         (f"Стоимость груза {cost_formatted} руб." if cost_formatted else data.get('comments', ''))),
         ("ФИО водителя", data.get('driver_name', '')),
         ("Данные водителя", data.get('driver_data', '')),
         ("Контактный телефон", data.get('driver_phone', '')),
